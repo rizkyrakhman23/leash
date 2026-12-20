@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Leash - Agent spend governance and repeat-usage analytics</title>
+  <link rel="stylesheet" href="/leash/static/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-text">
+      <h1>Leash</h1>
+      <p class="subtitle">Agent spend governance and repeat-usage analytics for x402 on Stellar</p>
+    </div>
+    <div class="header-controls">
+      <span id="network-badge" class="badge">network</span>
+      <div class="toggle" role="group" aria-label="Data source">
+        <button id="toggle-live" type="button" aria-pressed="true">Live only</button>
+        <button id="toggle-simulated" type="button" aria-pressed="false">Live + simulated</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="simulated-banner" class="banner" hidden>
+    Includes SIMULATED demo history. Only rows with a transaction link are real testnet payments.
+  </div>
+
+  <main>
+    <section id="state-loading" class="state" aria-label="Loading">
+      <div class="skeleton-row">
+        <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+        <div class="skeleton"></div><div class="skeleton"></div>
+      </div>
+      <p>Loading metrics...</p>
+    </section>
+
+    <section id="state-error" class="state" hidden>
+      <p id="error-message">Could not load metrics.</p>
+      <button id="retry" type="button">Retry</button>
+    </section>
+
+    <section id="state-empty" class="state" hidden>
+      <p>No payments yet. Run <code>npm run demo:agents</code>.</p>
+      <p class="muted">Or switch to "Live + simulated" to explore the dashboard with labelled demo history.</p>
+    </section>
+
+    <div id="content" hidden>
+      <section class="kpi-row" aria-label="Key metrics">
+        <article class="kpi kpi-hero">
+          <h2>Repeat rate</h2>
+          <p class="kpi-value" id="kpi-repeat-rate">-</p>
+          <p class="kpi-note" id="kpi-repeat-definition"></p>
+        </article>
+        <article class="kpi">
+          <h2>Paying agents</h2>
+          <p class="kpi-value" id="kpi-agents">-</p>
+          <p class="kpi-note" id="kpi-repeat-agents"></p>
+        </article>
+        <article class="kpi">
+          <h2>Revenue (USD)</h2>
+          <p class="kpi-value" id="kpi-revenue">-</p>
+          <p class="kpi-note">Seller settled payments</p>
+        </article>
+        <article class="kpi">
+          <h2>Payments</h2>
+          <p class="kpi-value" id="kpi-payments">-</p>
+          <p class="kpi-note" id="kpi-median"></p>
+        </article>
+        <article class="kpi kpi-blocked">
+          <h2>Blocked by Leash (USD)</h2>
+          <p class="kpi-value" id="kpi-blocked">-</p>
+          <p class="kpi-note" id="kpi-denied-count"></p>
+        </article>
+      </section>
+
+      <section class="panel" aria-labelledby="daily-heading">
+        <h2 id="daily-heading">Daily revenue and active agents (14 days)</h2>
+        <div id="daily-chart" class="chart"></div>
+        <details>
+          <summary>Daily data as a table</summary>
+          <div class="table-wrap">
+            <table id="daily-table">
+              <thead>
+                <tr><th>Day</th><th>Revenue (USD)</th><th>Payments</th><th>Active agents</th><th>New agents</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <section class="panel" aria-labelledby="cohort-heading">
+        <h2 id="cohort-heading">Cohort retention</h2>
+        <p class="muted">Share of each first-paid-day cohort that paid again exactly 1, 3 and 7 days later.</p>
+        <div class="table-wrap">
+          <table id="cohort-table">
+            <thead>
+              <tr><th>Cohort day</th><th>Size</th><th>D1</th><th>D3</th><th>D7</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="two-col">
+        <section class="panel" aria-labelledby="routes-heading">
+          <h2 id="routes-heading">Routes</h2>
+          <div class="table-wrap">
+            <table id="routes-table">
+              <thead>
+                <tr><th>Route</th><th>Payments</th><th>Revenue</th><th>Unique agents</th><th>Repeat agents</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="agents-heading">
+          <h2 id="agents-heading">Top agents</h2>
+          <div class="table-wrap">
+            <table id="agents-table">
+              <thead>
+                <tr><th>Agent</th><th>Payments</th><th>Spend</th><th>Active days</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel" aria-labelledby="governance-heading">
+        <h2 id="governance-heading">Buyer governance</h2>
+        <p id="governance-counts" class="governance-counts"></p>
+        <div id="deny-bars"></div>
+        <div id="governance-agents"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="feed-heading">
+        <h2 id="feed-heading">Live feed</h2>
+        <div class="table-wrap">
+          <table id="feed-table">
+            <thead>
+              <tr><th>Time</th><th>Role</th><th>Type</th><th>Agent</th><th>Route / URL</th><th>USD</th><th>Proof</th></tr>
+            </thead>
+            <tbody id="feed-body" aria-live="polite"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <p>Leash is unaudited hackathon software. Testnet only. Simulated rows are labelled and have no transaction link.</p>
+  </footer>
+
+  <script type="module" src="/leash/static/app.js"></script>
+</body>
+</html>

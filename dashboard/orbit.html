@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbit Analyst - an AI agent business with a public profit and loss</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#58a6ff; --green:#3fb950; --red:#f85149; --amber:#d29922; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  main { max-width:1040px; margin:0 auto; padding:24px 16px 64px; }
+  nav a { color:var(--blue); margin-right:14px; text-decoration:none; font-size:14px; }
+  h1 { margin:8px 0 4px; font-size:28px; }
+  h2 { font-size:18px; margin:28px 0 8px; }
+  .sub { color:var(--muted); margin:0 0 18px; max-width:760px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin:12px 0; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .card h3 { margin:0 0 6px; font-size:12px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); font-weight:600; }
+  .big { font-size:30px; font-weight:700; }
+  .card p { margin:4px 0 0; color:var(--muted); font-size:13px; }
+  .green { color:var(--green); } .red { color:var(--red); } .amber { color:var(--amber); }
+  .rule { background:#10243d; border:1px solid #1f4a7a; border-radius:10px; padding:14px 16px; margin:14px 0; }
+  .gauge { height:14px; background:#21262d; border-radius:7px; overflow:hidden; margin:8px 0 4px; }
+  .gauge div { height:100%; background:var(--blue); }
+  .gauge.low div { background:var(--amber); } .gauge.out div { background:var(--red); }
+  svg { width:100%; height:auto; background:var(--panel); border:1px solid var(--line); border-radius:10px; }
+  svg text { fill:var(--text); font-size:12px; font-family:inherit; }
+  svg .muted { fill:var(--muted); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:600; }
+  td.mono { font-family:ui-monospace,Consolas,monospace; font-size:12px; }
+  .bars { display:flex; align-items:flex-end; gap:3px; height:80px; margin-top:8px; }
+  .col { flex:1; display:flex; flex-direction:column; justify-content:flex-end; gap:1px; height:100%; }
+  .col i { display:block; background:var(--green); min-height:1px; } .col b { display:block; background:var(--amber); min-height:1px; }
+  a { color:var(--blue); } .wrap { overflow-x:auto; } .hint { color:var(--muted); font-size:13px; }
+  .in { color:var(--green); } .out { color:var(--amber); }
+  @media (max-width:560px) { .big { font-size:24px; } h1 { font-size:23px; } }
+</style>
+</head>
+<body>
+<main>
+  <nav><a href="/orbit/">Orbit Analyst</a><a href="/observatory/">Observatory</a><a href="/leash/">Seller dashboard</a></nav>
+  <h1>Orbit Analyst</h1>
+  <p class="sub">An AI agent that runs as a business on Stellar. Customers pay it in USDC over x402. It pays other APIs to build each report. Every row below is a real testnet transaction you can open in the explorer.</p>
+  <div class="rule"><strong>Solvency rule.</strong> <span id="rule">This agent may only spend what it has earned, plus a small starting float. If customers stop coming, it stops buying.</span>
+    <div class="gauge" id="gauge"><div style="width:0"></div></div>
+    <div class="hint" id="gaugeText"></div></div>
+  <div class="grid" id="cards"></div>
+  <h2>Where the money moves</h2>
+  <div id="graph"></div>
+  <h2>Revenue and cost by hour (UTC)</h2>
+  <div class="bars" id="hours" role="img" aria-label="Hourly revenue and cost"></div>
+  <div class="hint"><span class="green">green</span> revenue, <span class="amber">amber</span> cost</div>
+  <h2>Latest transactions</h2>
+  <div class="wrap"><table><thead><tr><th>Time (UTC)</th><th>Flow</th><th>From</th><th>To</th><th>Amount</th><th>Transaction</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <p class="hint" id="foot"></p>
+</main>
+<script src="/orbit/static/orbit.js" type="module"></script>
+</body>
+</html>

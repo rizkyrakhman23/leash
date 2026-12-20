@@ -1,0 +1,396 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
+import { STELLAR_TESTNET } from "../constants.js";
+import { atomicToUsd } from "../core/money.js";
+import { evaluatePolicy, solvencyHeadroomUsd } from "../core/policy.js";
+import { countAllowed, netSpendUsd } from "../core/window.js";
+import { MemoryStore } from "../store/memory-store.js";
+import { newEventId } from "../store/store.js";
+import type {
+  DenyCode,
+  EventSource,
+  LeashPolicy,
+  LedgerEvent,
+  LedgerStore,
+  PaymentIntent,
+} from "../types.js";
+import type {
+  BuyerHooks,
+  CreateX402Fetch,
+  PaymentContextLite,
+  SettleInfo,
+} from "./x402-adapter.js";
+
+export interface LeashOptions {
+  agentId: string;
+  secretKey: string;
+  network?: string;
+  rpcUrl?: string;
+  policy: LeashPolicy;
+  store?: LedgerStore;
+  approve?: (intent: PaymentIntent) => Promise<boolean>;
+  onEvent?: (e: LedgerEvent) => void;
+  source?: EventSource;
+  /** Revenue this agent has earned as a seller (USD). Feeds the solvency rule. */
+  revenue?: () => Promise<number>;
+}
+
+export interface Leash {
+  agentId: string;
+  fetch: typeof fetch;
+  getPolicy(): LeashPolicy;
+  setPolicy(p: LeashPolicy): void;
+  kill(): void;
+  resume(): void;
+  /** Remaining spend allowed by the solvency rule (Infinity when no solvency rule is set). */
+  solvencyHeadroomUsd(): Promise<number>;
+  summary(): Promise<{
+    spentTodayUsd: number;
+    spentLifetimeUsd: number;
+    payments: number;
+    denied: number;
+  }>;
+}
+
+export class LeashDeniedError extends Error {
+  code: DenyCode;
+  rule: string;
+  intent: PaymentIntent;
+
+  constructor(code: DenyCode, rule: string, message: string, intent: PaymentIntent) {
+    super(message);
+    this.name = "LeashDeniedError";
+    this.code = code;
+    this.rule = rule;
+    this.intent = intent;
+  }
+}
+
+interface CallContext {
+  allowedId?: string;
+  intent?: PaymentIntent;
+  denied?: LeashDeniedError;
+  requestUrl: string;
+  requestMethod: string;
+}
+
+function decodeSettleHeaderLocal(headers: Headers): SettleInfo | null {
+  const raw =
+    headers.get("PAYMENT-RESPONSE") ?? headers.get("X-PAYMENT-RESPONSE");
+  if (!raw) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(raw, "base64").toString("utf8"),
+    ) as Record<string, unknown>;
+    if (typeof parsed.success !== "boolean") {
+      return null;
+    }
+    return {
+      success: parsed.success,
+      txHash:
+        typeof parsed.transaction === "string" && parsed.transaction !== ""
+          ? parsed.transaction
+          : undefined,
+      payer: typeof parsed.payer === "string" ? parsed.payer : undefined,
+      network: typeof parsed.network === "string" ? parsed.network : undefined,
+      errorReason:
+        typeof parsed.errorReason === "string" ? parsed.errorReason : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function createLeash(
+  opts: LeashOptions,
+  deps?: { createX402Fetch?: CreateX402Fetch },
+): Leash {
+  const agentId = opts.agentId;
+  const network = opts.network ?? STELLAR_TESTNET;
+  const store = opts.store ?? new MemoryStore();
+  const source = opts.source ?? "live";
+  let policy: LeashPolicy = { ...opts.policy };
+
+  const storage = new AsyncLocalStorage<CallContext>();
+
+  // Single in-process mutex: policy check + ledger append are atomic with
+  // respect to other calls from this Leash instance, so concurrent payments
+  // cannot both pass a budget check against the same history.
+  let tail: Promise<unknown> = Promise.resolve();
+  function withLock<T>(fn: () => Promise<T>): Promise<T> {
+    const run = tail.then(fn, fn);
+    tail = run.catch(() => undefined);
+    return run;
+  }
+
+  async function appendEvent(event: LedgerEvent): Promise<void> {
+    await store.append(event);
+    if (opts.onEvent) {
+      try {
+        opts.onEvent(event);
+      } catch {
+        // Listener errors never affect payments.
+      }
+    }
+  }
+
+  function baseEvent(
+    intent: PaymentIntent,
+    type: LedgerEvent["type"],
+  ): LedgerEvent {
+    return {
+      id: newEventId(Date.now()),
+      ts: Date.now(),
+      type,
+      role: "buyer",
+      agentId,
+      url: intent.url,
+      host: intent.host,
+      method: intent.method,
+      network: intent.network,
+      asset: intent.asset,
+      amountAtomic: intent.amountAtomic,
+      amountUsd: Number.isFinite(intent.amountUsd) ? intent.amountUsd : 0,
+      payTo: intent.payTo,
+      source,
+    };
+  }
+
+  const hooks: BuyerHooks = {
+    async before(p: PaymentContextLite) {
+      const ctx = storage.getStore();
+      const url = p.url || ctx?.requestUrl || "";
+      let host = "";
+      try {
+        host = new URL(url).host;
+      } catch {
+        host = "";
+      }
+      const intent: PaymentIntent = {
+        agentId,
+        url,
+        host,
+        method: ctx?.requestMethod ?? p.method ?? "GET",
+        network: p.network,
+        asset: p.asset,
+        amountAtomic: p.amountAtomic,
+        amountUsd: atomicToUsd(p.amountAtomic, p.asset) ?? Number.NaN,
+        payTo: p.payTo,
+        nowMs: Date.now(),
+      };
+      if (ctx) {
+        ctx.intent = intent;
+      }
+
+      return withLock(async () => {
+        try {
+          const history = await store.list({ role: "buyer", agentId });
+          const revenueUsd = opts.revenue ? await opts.revenue() : undefined;
+          let decision = evaluatePolicy(policy, intent, history, { revenueUsd });
+          let approved = false;
+
+          if (
+            !decision.allow &&
+            decision.code === "NEEDS_APPROVAL" &&
+            opts.approve
+          ) {
+            let ok = false;
+            try {
+              ok = await opts.approve(intent);
+            } catch {
+              ok = false;
+            }
+            if (ok) {
+              approved = true;
+              decision = { allow: true, checked: ["approvalAboveUsd"] };
+            }
+          }
+
+          if (!decision.allow) {
+            const error = new LeashDeniedError(
+              decision.code,
+              decision.rule,
+              decision.message,
+              intent,
+            );
+            if (ctx) {
+              ctx.denied = error;
+            }
+            await appendEvent({
+              ...baseEvent(intent, "denied"),
+              denyCode: decision.code,
+              message: decision.message,
+            });
+            return { abort: true as const, reason: `[${decision.code}] ${decision.message}` };
+          }
+
+          const event = baseEvent(intent, "allowed");
+          if (approved) {
+            event.message = "approved";
+          }
+          await appendEvent(event);
+          if (ctx) {
+            ctx.allowedId = event.id;
+          }
+          return undefined;
+        } catch (error) {
+          if (error instanceof LeashDeniedError) {
+            throw error;
+          }
+          // Fail closed: never pay when the ledger cannot be written.
+          const message = `Ledger store failed, payment blocked: ${
+            error instanceof Error ? error.message : String(error)
+          }`;
+          const denied = new LeashDeniedError(
+            "STORE_ERROR",
+            "store",
+            message,
+            intent,
+          );
+          if (ctx) {
+            ctx.denied = denied;
+          }
+          return { abort: true as const, reason: `[STORE_ERROR] ${message}` };
+        }
+      });
+    },
+
+    async failed() {
+      // The outer fetch wrapper records the failed event with full context.
+    },
+  };
+
+  let paidFetchPromise: Promise<typeof fetch> | null = null;
+  function getPaidFetch(): Promise<typeof fetch> {
+    if (!paidFetchPromise) {
+      paidFetchPromise = (async () => {
+        const create =
+          deps?.createX402Fetch ??
+          (await import("./x402-adapter.js")).createX402Fetch;
+        return create({
+          secretKey: opts.secretKey,
+          network,
+          rpcUrl: opts.rpcUrl,
+          hooks,
+        }).fetch;
+      })();
+    }
+    return paidFetchPromise;
+  }
+
+  async function recordOutcome(
+    ctx: CallContext,
+    type: "settled" | "failed",
+    settle?: SettleInfo | null,
+    message?: string,
+  ): Promise<void> {
+    if (!ctx.allowedId || !ctx.intent) {
+      return;
+    }
+    const event = baseEvent(ctx.intent, type);
+    event.refId = ctx.allowedId;
+    if (type === "settled" && settle) {
+      event.txHash = settle.txHash;
+      event.payer = settle.payer;
+    }
+    if (message) {
+      event.message = message;
+    }
+    try {
+      await appendEvent(event);
+    } catch {
+      // The payment already happened; a ledger write failure here must not
+      // turn a completed HTTP response into an exception for the caller.
+    }
+  }
+
+  const leashFetch: typeof fetch = async (input, init) => {
+    const requestUrl =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
+    const requestMethod =
+      init?.method ??
+      (typeof input === "object" && "method" in input ? input.method : "GET");
+    const ctx: CallContext = { requestUrl, requestMethod };
+
+    return storage.run(ctx, async () => {
+      const paidFetch = await getPaidFetch();
+      let response: Response;
+      try {
+        response = await paidFetch(input, init);
+      } catch (error) {
+        if (ctx.denied) {
+          throw ctx.denied;
+        }
+        if (ctx.allowedId) {
+          await recordOutcome(
+            ctx,
+            "failed",
+            null,
+            error instanceof Error ? error.message : String(error),
+          );
+        }
+        throw error;
+      }
+
+      if (ctx.denied) {
+        throw ctx.denied;
+      }
+
+      if (ctx.allowedId) {
+        const settle = decodeSettleHeaderLocal(response.headers);
+        if (settle?.success) {
+          await recordOutcome(ctx, "settled", settle);
+        } else if (!response.ok || settle?.success === false) {
+          await recordOutcome(
+            ctx,
+            "failed",
+            settle,
+            settle?.errorReason ?? `HTTP ${response.status}`,
+          );
+        }
+      }
+      return response;
+    });
+  };
+
+  return {
+    agentId,
+    fetch: leashFetch,
+    getPolicy() {
+      return { ...policy };
+    },
+    setPolicy(p: LeashPolicy) {
+      policy = { ...p };
+    },
+    kill() {
+      policy = { ...policy, killSwitch: true };
+    },
+    resume() {
+      policy = { ...policy, killSwitch: false };
+    },
+    async solvencyHeadroomUsd() {
+      if (policy.solvency === undefined) {
+        return Number.POSITIVE_INFINITY;
+      }
+      const history = await store.list({ role: "buyer", agentId });
+      const revenueUsd = opts.revenue ? await opts.revenue() : 0;
+      return solvencyHeadroomUsd(policy, history, revenueUsd);
+    },
+    async summary() {
+      const history = await store.list({ role: "buyer", agentId });
+      const now = Date.now();
+      return {
+        spentTodayUsd: netSpendUsd(history, now - 86_400_000),
+        spentLifetimeUsd: netSpendUsd(history, Number.NEGATIVE_INFINITY),
+        payments: countAllowed(history, Number.NEGATIVE_INFINITY),
+        denied: history.filter((event) => event.type === "denied").length,
+      };
+    },
+  };
+}

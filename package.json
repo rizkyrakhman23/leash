@@ -1,0 +1,44 @@
+{
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@stellar/stellar-sdk": "^17.4.0",
+    "@x402/core": "~2.34.0",
+    "@x402/express": "~2.34.0",
+    "@x402/fetch": "~2.34.0",
+    "@x402/stellar": "~2.34.0",
+    "dotenv": "^16",
+    "express": "^5",
+    "zod": "^4.6.7"
+  },
+  "description": "Spend governance for AI agents paying x402 APIs in USDC on Stellar, plus seller-side repeat-usage analytics.",
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^22",
+    "tsx": "^4",
+    "typescript": "^5.6",
+    "vitest": "^2"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "name": "leash-x402-stellar",
+  "scripts": {
+    "demo:agents": "tsx demo/agents.ts",
+    "demo:seed": "tsx scripts/seed-simulated.ts",
+    "demo:seller": "tsx demo/seller.ts",
+    "demo:setup": "tsx scripts/setup-testnet.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "demo:dashboard": "tsx demo/dashboard-only.ts",
+    "demo:fund": "tsx scripts/fund-agents.ts",
+    "demo:vault": "tsx demo/vault-demo.ts",
+    "demo:analyst": "tsx scripts/setup-analyst.ts",
+    "demo:hub": "tsx demo/hub.ts",
+    "demo:customers": "tsx demo/orbit-customers.ts",
+    "demo:solvency": "tsx demo/solvency-proof.ts",
+    "mcp": "tsx src/mcp/server.ts"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}
