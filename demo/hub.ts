@@ -58,7 +58,7 @@ const analystPolicy: LeashPolicy = {
   perPaymentMaxUsd: 0.02,
   maxPaymentsPerMinute: 30,
   // The idea in one line: it can only spend what it has earned, plus a small float.
-  solvency: { seedFloatUsd: 0.05, maxSpendRatio: 0.5 },
+  solvency: { seedFloatUsd: 0.1, maxSpendRatio: 0.5 }, // float raised 0.05 -> 0.10 on 2026-12-21, see DECISIONS.md
 };
 
 async function revenueUsd(): Promise<number> {
@@ -111,6 +111,8 @@ const app = express();
 // Before the paywall: do not even quote a price when the agent cannot afford its inputs.
 app.use("/api/analyst/report", async (_req: Request, res: Response, next: NextFunction) => {
   try {
+    // x402 settles after the handler runs, so the sale being served is not revenue yet.
+    // Headroom must already cover the inputs; idle spending keeps a reserve for exactly this.
     const headroom = await leash.solvencyHeadroomUsd();
     if (headroom < ESTIMATED_COST_USD) {
       res.status(503).json({
@@ -214,7 +216,11 @@ app.get("/", (_req, res) => {
 const watchMs = Number(process.env.ORBIT_WATCH_MS ?? 180_000);
 if (watchMs > 0) {
   setInterval(() => {
-    buy("/api/quote").catch(() => undefined);
+    // Keep a reserve: idle spending must never use up the money needed to serve a customer.
+    leash
+      .solvencyHeadroomUsd()
+      .then((headroom) => (headroom > ESTIMATED_COST_USD + 0.005 ? buy("/api/quote") : undefined))
+      .catch(() => undefined);
   }, watchMs).unref();
 }
 
