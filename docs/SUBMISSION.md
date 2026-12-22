@@ -22,11 +22,11 @@ x402 makes an HTTP API payable per request in USDC on Stellar. It leaves three p
 
 **2. Nobody has shown an agent running as a business.** Orbit Analyst sells a $0.05 report over x402 and buys about $0.012 of inputs from an upstream x402 seller to build it, under the solvency rule. Its public page shows revenue, cost, profit, margin, wallet balance read from Horizon, the solvency gauge, a payment-flow graph and the latest transactions, each linking to the Stellar explorer. If it cannot afford its inputs it answers 503 before quoting a price, so no customer is charged for work it cannot do.
 
-**3. Repeat usage is easy to fake and hard to measure.** Stellar Development Foundation cares about repeat usage, not volume alone. The Observatory takes any seller address and reads public Horizon data: it recognises x402 settlements by their transaction shape, looks up who funded the biggest payers, and reports raw repeat rate, repeat rate without high-risk payers, and repeat rate over independent entities (payers that share a funder merge into one). No integration is needed, so a judge can paste any submission's payTo address. Pointed at our own demo it says the truth: three paying agents, one operator, no repeat yet.
+**3. Repeat usage is easy to fake and hard to measure.** Stellar Development Foundation cares about repeat usage, not volume alone. The Observatory takes any seller address and reads public Horizon data: it recognises x402 settlements by their transaction shape, looks up who funded the biggest payers, and reports raw repeat rate, repeat rate without high-risk payers, and repeat rate over independent entities (payers that share a funder merge into one). No integration is needed, so a judge can paste any submission's payTo address. Pointed at our own demo it says the truth: 13 payments over three UTC days (20, 21, 22 Dec), all three paying agents came back on another day (raw repeat 3 of 3), but they share one funder, so the independent-entity view counts one operator.
 
 An MCP server exposes the same pieces to Claude, Cursor or any MCP agent: pay under a policy, read status, check a seller before paying.
 
-What is verified on testnet: ledger revenue equals the on-chain balance change; Observatory counts equal the ledger for the same address; the analyst's wallet equals float plus revenue minus cost; paid and blocked calls through MCP. What is not claimed: independent repeat users (our demo customers share one funder), mainnet use, an audit, or a deployed vault contract. Heuristic signals are labelled as signals.
+What is verified on testnet: ledger revenue equals the on-chain balance change; Observatory counts equal the ledger for the same address; the analyst's wallet equals float plus revenue minus cost; paid and blocked calls through MCP. The Soroban allowance vault is compiled (12 of 12 tests), deployed to testnet at `CCZHB7GT7FCVS7EX2IHLW5WVCJMZND6A3C4KOENGIPYQZOAV5K5CLDB2` and exercised live: two draws inside the caps succeeded, a draw over the daily cap and a draw over the per-draw max were rejected by the contract. What is not claimed: independent repeat users (our demo customers share one funder), mainnet use, an audit, or that the vault is wired into the TypeScript policy engine (it is a separate on-chain funding source for now). Heuristic signals are labelled as signals.
 
 ## Challenges
 
@@ -36,15 +36,16 @@ What is verified on testnet: ledger revenue equals the on-chain balance change; 
 
 ## What is next
 
-- Compile, deploy and prove the Soroban allowance vault as an on-chain funding source.
+- Wire the deployed Soroban allowance vault into the policy engine as an on-chain funding source.
 - Pay-on-valid-response with refund.
 - A hosted Observatory and a weekly ecosystem report; pubnet funder allow-lists.
 
 ## Links to fill in
 
-- Repository: `<REPO_URL>`
-- Video: `<VIDEO_URL>`
-- Live demo: `<DEMO_URL>`
+- Repository: https://github.com/rizkyrakhman23/leash
+- Video: `<VIDEO_URL>` (fill in after the YouTube upload)
+- Live demo: none hosted; run locally (see "How to run" in the README). Judges can read the live testnet data with the Observatory against the addresses below.
+- Vault contract (testnet): `CCZHB7GT7FCVS7EX2IHLW5WVCJMZND6A3C4KOENGIPYQZOAV5K5CLDB2`; example txs: https://stellar.expert/explorer/testnet/tx/7c12593f426ec4df30989e6bbe9190166f4f45f78d22693dc21eeb10f24adc83 and https://stellar.expert/explorer/testnet/tx/a6e612785ba1d68ce9cc2d0456ad8b686eb22ec407a52cea9f94a1cce4897b58
 - Orbit Analyst address: `GDP6PHYIQFIGG5NKIONS6CMAXGUHMPYFCQKEBS3YXGJM6ISGQAGN344O` (testnet)
 - Demo seller address: `GBIJ27JR4P2SNCLN55UA2XWWMTHM6YMUWGRXBLQ5B57QQGJCS3EVVYVF` (testnet)
-- Payments counted at submission: `<N>` (read from the Observatory, not typed from memory)
+- Payments counted by the Observatory on 22 Dec 2026: 13 payments, $0.65, 3 agents (re-read the Observatory right before submitting; the number grows if the daily script runs again)

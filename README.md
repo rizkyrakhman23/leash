@@ -38,7 +38,20 @@ It reads the seller's operations from Horizon and recognises an x402 settlement 
 - **Without high-risk payers**: removes payers funded by the seller or equal to it.
 - **Independent entities**: payers that share a funder (and a funder that also pays) merge into one entity.
 
-Signals are `SELF_PAYMENT`, `FUNDED_BY_SELLER`, `SAME_FUNDER_CLUSTER`, `CONCENTRATED_REVENUE` and `SINGLE_BURST`. They are heuristics, written as signals and never as accusations. Pointed at this project's own demo seller it reports what is true: three paying agents, one operator.
+Signals are `SELF_PAYMENT`, `FUNDED_BY_SELLER`, `SAME_FUNDER_CLUSTER`, `CONCENTRATED_REVENUE` and `SINGLE_BURST`. They are heuristics, written as signals and never as accusations. Pointed at this project's own demo seller (22 Dec 2026) it reports what is true: 13 payments over three UTC days, all three paying agents came back on another day, and all three share one funder, so one independent operator.
+
+## How to run
+
+**Fastest check, no keys (about 1 minute):**
+
+```bash
+npm install
+npm test                # 80 tests: policy engine, solvency rule, analytics, parser, heuristics
+npx tsc --noEmit        # type check
+npm run demo:seed && npm run demo:dashboard   # seller dashboard with labelled simulated history
+```
+
+**Full testnet run** (needs a Circle testnet USDC faucet drop for one account):
 
 ## Quickstart (testnet)
 
@@ -95,12 +108,12 @@ Not claimed:
 - The demo customers share one funder, so the Observatory correctly calls them one operator. Independent repeat usage needs independent users; we did not fabricate any.
 - Observatory signals are heuristics from public data. A shared funder on testnet is a weak signal because faucets fund unrelated accounts.
 - The ledger is an append-only JSONL file for one writer process; it is not a database.
-- The Soroban allowance vault (`contracts/allowance-vault/`) is source and tests only. It has not been compiled, deployed or audited by us.
+- The Soroban allowance vault (`contracts/allowance-vault/`) is compiled, passes its 12 tests and is deployed on testnet at `CCZHB7GT7FCVS7EX2IHLW5WVCJMZND6A3C4KOENGIPYQZOAV5K5CLDB2` (testnet XLM as the vault token), with in-cap draws accepted and over-cap draws rejected on chain (details and tx links in its README). It is not audited and not yet wired into the TypeScript policy engine.
 - Policy amounts are enforced in USD for USDC only. Other assets are denied with `ASSET_NOT_PRICED`.
 
 ## Roadmap
 
-- Compile, deploy and prove the allowance vault, then offer it as an on-chain funding source behind the same policy.
+- Wire the deployed allowance vault into the policy engine as an on-chain funding source.
 - Pay-on-valid-response: hold a payment until the response passes a schema or hash check, refund otherwise.
 - A hosted Observatory with a weekly ecosystem report; pubnet funder allow-lists for exchanges.
 - MPP session mode, multi-process ledger locking, approval webhooks.
