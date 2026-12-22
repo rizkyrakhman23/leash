@@ -36,6 +36,8 @@
     "demo:vault": "tsx demo/vault-demo.ts",
     "demo:vault-pay": "tsx demo/vault-pay.ts",
     "demo:third-party": "tsx demo/third-party.ts",
+    "demo:facilitator": "tsx demo/facilitator.ts",
+    "setup:facilitator": "tsx scripts/setup-facilitator.ts",
     "setup:vault": "tsx scripts/setup-vault-usdc.ts",
     "demo:analyst": "tsx scripts/setup-analyst.ts",
     "demo:hub": "tsx demo/hub.ts",

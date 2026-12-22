@@ -8,7 +8,7 @@
 
 1. **Open the live Observatory** (nothing to install): https://rizkyrakhman23.github.io/leash/observatory/ . Press an example button, it reads public Stellar mainnet data in your browser.
 2. **See the finding made with it, updated daily**: https://rizkyrakhman23.github.io/leash/live/ . Every x402 settlement of the Built on Stellar facilitator on mainnet (4,416), re-scored for independent repeat buyers, cross-checked hash by hash against another public count. Method, limits and our own corrections: [docs/MAINNET_REPORT.md](docs/MAINNET_REPORT.md).
-3. **Run it yourself, no keys needed**: `npm install && npm test && npx tsc --noEmit` (100 tests), then `npm run demo:seed && npm run demo:dashboard` and open http://localhost:4021/leash (simulated data, labelled as such). Checked from a fresh clone on 22 Dec 2026.
+3. **Run it yourself, no keys needed**: `npm install && npm test && npx tsc --noEmit` (104 tests), then `npm run demo:seed && npm run demo:dashboard` and open http://localhost:4021/leash (simulated data, labelled as such). Checked from a fresh clone on 22 Dec 2026.
 
 On-chain proof: spend limits are enforced by a Soroban contract on testnet, even against the agent's own key. See [On-chain spend limits](#on-chain-spend-limits-even-a-stolen-key-cannot-overspend) for the run and its transactions. The demo video is https://youtu.be/6ol0CFbWvDg .
 
@@ -69,7 +69,7 @@ What the first attempt taught us, and what we changed:
 
 - **Leash stranded money on a failed payment.** The first run drew from the vault before paying, then both payments failed (see below), leaving $0.011 in the agent wallet and using up the day's cap. Leash now spends what the wallet already holds first and draws only the shortfall (`walletBalance` in `VaultFunding`); the two Encore402 rows above are that fix working live. The on-chain limit is unchanged: the wallet is filled only by capped draws.
 - **Encore402 requires an `Idempotency-Key` header** on paid calls, its protection against paying twice on a retry. Leash passes request headers through, so the demo sends one.
-- **The x402.org testnet facilitator stopped settling standard payments, not only ours.** Its verify step refuses a payment when the simulated resource fee plus 100 stroops is above `maxTransactionFeeStroops`, 50,000 by default in `@x402/stellar`. On 22 Dec 2026 the resource fee of a standard x402 payment rose all day while its size stayed the same: 16,810 stroops at 07:00 UTC, 39,261 at 11:26 and 51,304 at 12:16 (as written in settled transactions), then 102,633 when simulated at 16:42. Our payments are built by the official `@x402/stellar` client and use the same resources as other teams' account-to-account payments settled that day (about 1.08 million instructions, 376 bytes read, 308 written), so the rise is the network's price, not our payload. At 16:42 UTC x402.org's `/verify` answered `simulation-derived fee 102733 stroops exceeds ceiling 50000 stroops` for a payment to Encore402, Rail402's `/verify` accepted the same payment, and x402.org's fee account had recorded no settlement since 11:22 UTC. Our local demo points `FACILITATOR_URL` at Rail402. The 50,000 default is already discussed upstream for smart-account payers ([x402-foundation/x402#3515](https://github.com/x402-foundation/x402/issues/3515)); this day shows plain account payers can pass it too. We report it as measured on that day, not as a permanent property of either facilitator.
+- **The x402.org testnet facilitator stopped settling standard payments, not only ours.** Its verify step refuses a payment when the simulated resource fee plus 100 stroops is above `maxTransactionFeeStroops`, 50,000 by default in `@x402/stellar`. On 22 Dec 2026 the resource fee of a standard x402 payment rose all day while its size stayed the same: 16,810 stroops at 07:00 UTC, 39,261 at 11:26 and 51,304 at 12:16 (as written in settled transactions), then 102,633 when simulated at 16:42. Our payments are built by the official `@x402/stellar` client and use the same resources as other teams' account-to-account payments settled that day (about 1.08 million instructions, 376 bytes read, 308 written), so the rise is the network's price, not our payload. At 16:42 UTC x402.org's `/verify` answered `simulation-derived fee 102733 stroops exceeds ceiling 50000 stroops` for a payment to Encore402, Rail402's `/verify` accepted the same payment, and x402.org's fee account had recorded no settlement since 11:22 UTC. The demo seller now runs its own facilitator by default (see Quickstart); our own `.env` points `FACILITATOR_URL` at Rail402. The 50,000 default is already discussed upstream for smart-account payers ([x402-foundation/x402#3515](https://github.com/x402-foundation/x402/issues/3515)); this day shows plain account payers can pass it too. We report it as measured on that day, not as a permanent property of either facilitator.
 
 
 ## Why this matters to Stellar
@@ -106,7 +106,7 @@ Signals are `SELF_PAYMENT`, `FUNDED_BY_SELLER`, `SAME_FUNDER_CLUSTER`, `CONCENTR
 
 ```bash
 npm install
-npm test                # 80 tests: policy engine, solvency rule, analytics, parser, heuristics
+npm test                # 104 tests: policy engine, solvency rule, vault funding, analytics, parser, heuristics, facilitator
 npx tsc --noEmit        # type check
 npm run demo:seed && npm run demo:dashboard   # seller dashboard with labelled simulated history
 ```
@@ -119,14 +119,16 @@ The hosted page is a static build of the same engine (`npm run build:site` write
 
 ```bash
 npm install
-npm run demo:setup      # keys, Friendbot, USDC trustlines, writes .env
+npm run demo:setup      # keys, Friendbot, USDC trustlines, a facilitator fee payer, writes .env
 # fund agent A at https://faucet.circle.com (Stellar testnet), then:
 npm run demo:fund
 npm run demo:analyst    # creates the Orbit Analyst account with a small float
-npm run demo:seller     # upstream paid API on :4021
+npm run demo:seller     # upstream paid API on :4021, with its own facilitator on :4030
 npm run demo:hub        # analyst + /orbit/ + /observatory/ + /leash/ on :4023
 npm run demo:customers  # customers buy reports; run it again on other days
 ```
+
+**Facilitator.** With `FACILITATOR_URL` unset, `demo:seller` runs the official `@x402/stellar` facilitator itself. It pays settlement fees in testnet XLM from `FACILITATOR_SECRET`, with a ceiling of 1,000,000 stroops (`FACILITATOR_MAX_FEE_STROOPS`), and settles one payment at a time. This is because x402.org's 50,000-stroop ceiling refused every standard testnet payment on 22 Dec 2026 (see [Paying APIs that other teams run](#paying-apis-that-other-teams-run)). Set `FACILITATOR_URL` to use x402.org or another facilitator instead. An `.env` made before this change gets the key with `npm run setup:facilitator`. Checked live on 22 Dec 2026 (UTC): [payment d08f9a6e](https://stellar.expert/explorer/testnet/tx/d08f9a6ee4793ccb992dd5248bc5819aac2a157dae162edba04deda022ec0b03) settled through it with a fee of 93,339 stroops, above the ceiling x402.org enforces.
 
 Offline, no keys: `npm run demo:seed` then `npm run demo:dashboard` shows the seller dashboard with labelled simulated history.
 

@@ -41,7 +41,12 @@ const network = process.env.STELLAR_NETWORK ?? "stellar:testnet";
 const port = Number(process.env.HUB_PORT ?? 4023);
 const upstream = process.env.UPSTREAM_URL ?? "http://localhost:4021";
 const upstreamHost = new URL(upstream).host;
-const facilitatorUrl = process.env.FACILITATOR_URL ?? "https://x402.org/facilitator";
+// Same choice as demo:seller: FACILITATOR_URL if set, else the facilitator demo:seller runs.
+const facilitatorUrl =
+  process.env.FACILITATOR_URL ||
+  (process.env.FACILITATOR_SECRET
+    ? `http://localhost:${process.env.FACILITATOR_PORT ?? 4030}`
+    : "https://x402.org/facilitator");
 const REPORT_PRICE = "$0.05";
 const ESTIMATED_COST_USD = 0.013; // one research call (0.01) + two quotes (0.002) + rounding
 

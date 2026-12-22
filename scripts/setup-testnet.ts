@@ -51,10 +51,14 @@ async function main(): Promise<void> {
   const agentA = Keypair.random();
   const agentB = Keypair.random();
   const agentC = Keypair.random();
+  // Pays settlement fees in XLM for the local facilitator; needs no USDC trustline.
+  const facilitator = Keypair.random();
   const all = [recipient, agentA, agentB, agentC];
 
   console.log("Funding accounts with Friendbot (testnet XLM)...");
-  await Promise.all(all.map((kp) => rpcServer.fundAddress(kp.publicKey())));
+  await Promise.all(
+    [...all, facilitator].map((kp) => rpcServer.fundAddress(kp.publicKey())),
+  );
   await new Promise((r) => setTimeout(r, 2000));
 
   console.log("Adding USDC trustlines...");
@@ -66,7 +70,10 @@ async function main(): Promise<void> {
     `AGENT_A_SECRET=${agentA.secret()}`,
     `AGENT_B_SECRET=${agentB.secret()}`,
     `AGENT_C_SECRET=${agentC.secret()}`,
-    "FACILITATOR_URL=https://x402.org/facilitator",
+    "# FACILITATOR_URL unset: demo:seller runs its own facilitator, paying fees from FACILITATOR_SECRET.",
+    "# On 22 Dec 2026 x402.org refused every standard testnet payment (fee above its 50,000-stroop ceiling).",
+    "# FACILITATOR_URL=https://x402.org/facilitator",
+    `FACILITATOR_SECRET=${facilitator.secret()}`,
     "OZ_API_KEY=",
     "LEDGER_PATH=data/ledger.jsonl",
     "PORT=4021",
@@ -87,6 +94,7 @@ async function main(): Promise<void> {
   console.log(`  agent A:   ${agentA.publicKey()}`);
   console.log(`  agent B:   ${agentB.publicKey()}`);
   console.log(`  agent C:   ${agentC.publicKey()}`);
+  console.log(`  facilitator fee payer: ${facilitator.publicKey()}`);
   console.log("");
   console.log("Next manual steps:");
   console.log(

@@ -7,6 +7,10 @@ import express from "express";
 import { JsonlStore, MemoryStore, leashSeller } from "../src/index.js";
 import type { RouteSpec } from "../src/index.js";
 import { dashboardRouter } from "../src/server/dashboard-router.js";
+import {
+  LOCAL_FACILITATOR_PORT,
+  startLocalFacilitator,
+} from "../src/server/local-facilitator.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dashboardDir = join(here, "..", "dashboard");
@@ -20,8 +24,23 @@ if (!recipient) {
 }
 
 const network = process.env.STELLAR_NETWORK ?? "stellar:testnet";
-const facilitatorUrl =
-  process.env.FACILITATOR_URL ?? "https://x402.org/facilitator";
+// FACILITATOR_URL wins when set. Otherwise, with FACILITATOR_SECRET, the seller runs its own
+// facilitator: on 22 Dec 2026 x402.org's 50,000-stroop fee ceiling refused every standard
+// testnet payment (see README, "Paying APIs that other teams run").
+let facilitatorUrl = process.env.FACILITATOR_URL || undefined;
+if (!facilitatorUrl && process.env.FACILITATOR_SECRET) {
+  const local = await startLocalFacilitator({
+    secretKey: process.env.FACILITATOR_SECRET,
+    network,
+    port: Number(process.env.FACILITATOR_PORT ?? LOCAL_FACILITATOR_PORT),
+    maxTransactionFeeStroops: Number(process.env.FACILITATOR_MAX_FEE_STROOPS) || undefined,
+  });
+  facilitatorUrl = local.url;
+  console.log(
+    `Local facilitator on ${local.url} (fee payer ${local.address}, ceiling ${local.maxTransactionFeeStroops} stroops)`,
+  );
+}
+facilitatorUrl ??= "https://x402.org/facilitator";
 const ozApiKey = process.env.OZ_API_KEY || undefined;
 const ledgerPath = process.env.LEDGER_PATH ?? "data/ledger.jsonl";
 const port = Number(process.env.PORT ?? 4021);
