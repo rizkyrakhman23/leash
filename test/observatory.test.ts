@@ -49,6 +49,11 @@ describe("parseOperation", () => {
     expect(p?.x402Like).toBe(false);
   });
 
+  it("a seller that pays the fee of a transfer to itself is not x402-like", () => {
+    const p = parseOperation(op({ transaction: { fee_account: SELLER, operation_count: 1 } }), SELLER);
+    expect(p?.x402Like).toBe(false);
+  });
+
   it("ignores failed transactions, other recipients and other assets", () => {
     expect(parseOperation(op({ transaction_successful: false }), SELLER)).toBeNull();
     expect(parseOperation(op({}, "GOTHER" + "C".repeat(50)), SELLER)).toBeNull();

@@ -91,7 +91,9 @@ export function parseOperation(op: HorizonOperation, payTo: string): ChainPaymen
       transfers.length === 1 &&
       op.transaction?.operation_count === 1 &&
       feeAccount !== undefined &&
-      feeAccount !== payer;
+      feeAccount !== payer &&
+      // A seller that pays the fee of a transfer to itself is a plain transfer, not a facilitator settlement.
+      feeAccount !== payTo;
     const amountAtomic = amountToAtomic(change.amount as string);
     return {
       txHash,

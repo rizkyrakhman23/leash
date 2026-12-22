@@ -158,7 +158,7 @@ export async function buildReport(
 
   const caveats = [
     "Signals are heuristics from public chain data. They suggest, they do not prove.",
-    "An x402 payment is recognised by its shape: one contract call, one USDC transfer, fees paid by a third party. A payer that pays its own fees is counted under other transfers.",
+    "An x402 payment is recognised by its shape: one contract call, one USDC transfer, fees paid by a third party (not the payer and not the seller). The facilitator is not verified here, so the count can include transfers that are not x402 and from facilitators we cannot identify. See the mainnet report for a stricter, facilitator-verified count.",
     "Funders are only looked up for the 30 biggest payers.",
   ];
   if (scan.truncated) {

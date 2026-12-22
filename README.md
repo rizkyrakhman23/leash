@@ -12,6 +12,8 @@ x402 lets an agent pay for an HTTP API per request. It works, and it leaves thre
 
 **Live Observatory (no install, runs in your browser, reads public Horizon, mainnet and testnet): https://rizkyrakhman23.github.io/leash/observatory/**
 
+**First finding with it: [How much of x402 usage on Stellar mainnet comes back?](docs/MAINNET_REPORT.md)** 45 mainnet sellers, 3,438 facilitator-verified payments: 20 sellers have a single independent buyer, about 39% of payments come from the seller itself or accounts it funded, and where there are several buyers many do return. With the method, the limits and a correction we had to make along the way.
+
 There is also an **MCP server**, so Claude, Cursor or any MCP agent can pay Stellar APIs under a Leash policy and check a seller before paying it.
 
 ## Why this matters to Stellar
