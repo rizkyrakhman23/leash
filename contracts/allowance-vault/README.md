@@ -2,7 +2,17 @@
 
 A Soroban contract that caps what an agent key can draw from a treasury. The owner deposits one token (the USDC SAC), then configures a per-draw maximum and a UTC-daily cap per agent. Agents can only draw to themselves. The owner can revoke an agent instantly.
 
-Status: written against `soroban-sdk = "30.1.0"`. Compile and test status is stated in the project report; do not assume it has been audited or deployed.
+Status: written against `soroban-sdk = "30.1.0"`. Not audited. Testnet only.
+
+## Verified on 22 Dec 2026
+
+- `cargo test`: 12 of 12 tests pass.
+- `stellar contract build` (stellar-cli 30.1.0): compiles to a 5,746 byte wasm, sha256 `d4b96a12a37d2aaaed9aa974dd394064b395dc4b3b355afbcdec71849a3ae657`. A copy is in `build/allowance_vault.wasm`.
+- Deployed to Stellar testnet: contract `CCZHB7GT7FCVS7EX2IHLW5WVCJMZND6A3C4KOENGIPYQZOAV5K5CLDB2`, with the native XLM token contract `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` as the vault token (testnet XLM instead of USDC, to avoid needing a USDC trustline).
+- Live run, owner `GC6QWTF3...GOS2RF`, agent `GBR2S5EO...WN6HBTQG`: deposit 5 XLM, set agent to 1 XLM per draw and 2 XLM per UTC day, two 1 XLM draws succeeded, a third 1 XLM draw failed with contract error #6 (daily cap), and a 5 XLM draw failed with error #5 (per-draw max). `spent_today` returned 2 XLM and the vault balance 3 XLM.
+- Example transactions: init [7c12593f](https://stellar.expert/explorer/testnet/tx/7c12593f426ec4df30989e6bbe9190166f4f45f78d22693dc21eeb10f24adc83), set_agent [a6e61278](https://stellar.expert/explorer/testnet/tx/a6e612785ba1d68ce9cc2d0456ad8b686eb22ec407a52cea9f94a1cce4897b58).
+
+Not claimed: the vault is not yet wired into the TypeScript policy engine, and it has had no external audit.
 
 ## Build and test
 
