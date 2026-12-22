@@ -23,8 +23,9 @@ import { JsonlStore } from "../src/store/jsonl-store.js";
  * after its draw is spent first. Each paid settlement is then read back from Horizon and
  * checked: payer, payee, exact amount, and which facilitator paid the fee.
  *
- * On 22 Dec 2026 the x402.org facilitator refused every Stellar testnet payment: their
- * simulated fee (51,304 stroops) was above the 50,000-stroop default ceiling of @x402/stellar.
+ * On 22 Dec 2026 the x402.org facilitator refused standard Stellar testnet payments once their
+ * simulated resource fee passed the 50,000-stroop default ceiling of @x402/stellar (51,304 at
+ * 12:16 UTC, 102,633 at 16:42; the payment's size did not change, the network's price did).
  * The Pledge buy fails while that lasts; no money is lost, the drawn USDC stays for the next buy.
  *
  * Needs `npx tsx scripts/setup-vault-usdc.ts THIRD_PARTY_AGENT_SECRET 0.02 0.02` done once.
