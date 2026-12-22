@@ -2,6 +2,16 @@
 
 **The trust layer for AI agents that pay x402 APIs in USDC on Stellar.**
 
+[![CI](https://github.com/rizkyrakhman23/leash/actions/workflows/ci.yml/badge.svg)](https://github.com/rizkyrakhman23/leash/actions/workflows/ci.yml)
+
+## For judges: two minutes
+
+1. **Open the live Observatory** (nothing to install): https://rizkyrakhman23.github.io/leash/observatory/ . Press an example button, it reads public Stellar mainnet data in your browser.
+2. **Read the finding made with it**: [docs/MAINNET_REPORT.md](docs/MAINNET_REPORT.md), 45 mainnet x402 sellers, including the correction we made to our own first run.
+3. **Run it yourself, no keys needed**: `npm install && npm test && npx tsc --noEmit` (81 tests), then `npm run demo:seed && npm run demo:dashboard` and open http://localhost:4021/leash (simulated data, labelled as such). Checked from a fresh clone on 22 Dec 2026.
+
+On-chain proof: the Soroban allowance vault is deployed on testnet (contract `CCZHB7GT7FCVS7EX2IHLW5WVCJMZND6A3C4KOENGIPYQZOAV5K5CLDB2`, see [contracts/allowance-vault](contracts/allowance-vault/README.md)); the demo video is https://youtu.be/6ol0CFbWvDg .
+
 x402 lets an agent pay for an HTTP API per request. It works, and it leaves three problems open. Leash closes them, and each one has a live, checkable proof.
 
 | Problem | What Leash does | Proof you can open |
