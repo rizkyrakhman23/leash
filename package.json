@@ -35,6 +35,7 @@
     "demo:fund": "tsx scripts/fund-agents.ts",
     "demo:vault": "tsx demo/vault-demo.ts",
     "demo:vault-pay": "tsx demo/vault-pay.ts",
+    "demo:third-party": "tsx demo/third-party.ts",
     "setup:vault": "tsx scripts/setup-vault-usdc.ts",
     "demo:analyst": "tsx scripts/setup-analyst.ts",
     "demo:hub": "tsx demo/hub.ts",

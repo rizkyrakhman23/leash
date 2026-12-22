@@ -9,7 +9,7 @@ import { LeashDeniedError, createLeash } from "../index.js";
 import type { Leash, LeashPolicy } from "../index.js";
 import { JsonlStore } from "../store/jsonl-store.js";
 import { buildReport } from "../observatory/report.js";
-import { vaultDraw, vaultNetworkPassphrase } from "../buyer/vault.js";
+import { tokenBalance, vaultAgentAddress, vaultDraw, vaultNetworkPassphrase } from "../buyer/vault.js";
 import { STELLAR_PUBNET, USDC_PUBNET_SAC, USDC_TESTNET_SAC } from "../constants.js";
 
 /**
@@ -55,19 +55,19 @@ function getLeash(): Leash {
   }
   // Optional on-chain enforcement: every payment must first be funded by the allowance vault.
   const vaultId = process.env.LEASH_VAULT_CONTRACT_ID;
-  const vault = vaultId
+  const asset = network === STELLAR_PUBNET ? USDC_PUBNET_SAC : USDC_TESTNET_SAC;
+  const vaultCfg = vaultId
     ? {
-        asset: network === STELLAR_PUBNET ? USDC_PUBNET_SAC : USDC_TESTNET_SAC,
-        draw: (amountAtomic: string) =>
-          vaultDraw(
-            {
-              rpcUrl: process.env.STELLAR_RPC_URL ?? (network === STELLAR_PUBNET ? "https://mainnet.sorobanrpc.com" : "https://soroban-testnet.stellar.org"),
-              networkPassphrase: vaultNetworkPassphrase(network),
-              contractId: vaultId,
-            },
-            secretKey,
-            amountAtomic,
-          ),
+        rpcUrl: process.env.STELLAR_RPC_URL ?? (network === STELLAR_PUBNET ? "https://mainnet.sorobanrpc.com" : "https://soroban-testnet.stellar.org"),
+        networkPassphrase: vaultNetworkPassphrase(network),
+        contractId: vaultId,
+      }
+    : undefined;
+  const vault = vaultCfg
+    ? {
+        asset,
+        draw: (amountAtomic: string) => vaultDraw(vaultCfg, secretKey, amountAtomic),
+        walletBalance: () => tokenBalance(vaultCfg, asset, vaultAgentAddress(secretKey)),
       }
     : undefined;
   leash = createLeash({ agentId: "mcp-agent", secretKey, network, policy: loadPolicy(), store, vault });

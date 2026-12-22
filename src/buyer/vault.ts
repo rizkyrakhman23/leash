@@ -172,6 +172,12 @@ export async function vaultSetAgent(
   ]);
 }
 
+/** Balance of a token contract (for example the USDC SAC) held by an address, in atomic units. */
+export async function tokenBalance(cfg: VaultConfig, tokenContractId: string, holder: string): Promise<string> {
+  const value = await simulateRead({ ...cfg, contractId: tokenContractId }, "balance", [addressArg(holder)]);
+  return String(value ?? 0);
+}
+
 export function vaultAgentAddress(secret: string): string {
   return Keypair.fromSecret(secret).publicKey();
 }

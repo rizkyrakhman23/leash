@@ -5,7 +5,7 @@ import { Networks } from "@stellar/stellar-sdk";
 import { USDC_TESTNET_SAC } from "../src/constants.js";
 import { formatUsd } from "../src/core/money.js";
 import { createLeash, LeashDeniedError } from "../src/buyer/leash-buyer.js";
-import { vaultDraw, vaultStatus, vaultAgentAddress, type VaultConfig } from "../src/buyer/vault.js";
+import { tokenBalance, vaultDraw, vaultStatus, vaultAgentAddress, type VaultConfig } from "../src/buyer/vault.js";
 import { createX402Fetch } from "../src/buyer/x402-adapter.js";
 
 /**
@@ -59,7 +59,11 @@ const leash = createLeash({
   network: "stellar:testnet",
   // The off-chain policy is deliberately loose here, so every refusal below comes from the contract.
   policy: { version: 1, perPaymentMaxUsd: 1, killSwitch: false },
-  vault: { asset: USDC_TESTNET_SAC, draw: (amountAtomic) => vaultDraw(cfg, agentSecret, amountAtomic) },
+  vault: {
+    asset: USDC_TESTNET_SAC,
+    draw: (amountAtomic) => vaultDraw(cfg, agentSecret, amountAtomic),
+    walletBalance: () => tokenBalance(cfg, USDC_TESTNET_SAC, agent),
+  },
   onEvent: (e) => {
     if (e.type === "allowed") console.log(`  vault draw ${formatUsd(e.amountUsd)} OK ${link(e.fundingTxHash)}`);
     if (e.type === "settled") console.log(`  paid ${formatUsd(e.amountUsd)} to the seller ${link(e.txHash)}`);

@@ -46,6 +46,18 @@ export interface VaultFunding {
   /** The token the vault holds (Soroban contract id). Payments in any other asset are denied. */
   asset: string;
   draw: (amountAtomic: string) => Promise<{ txHash: string }>;
+  /**
+   * Optional: what the agent wallet already holds of the asset. When given, only the shortfall is
+   * drawn, so money left by a payment that failed after its draw is used first and never strands.
+   * The wallet is filled only by capped vault draws, so the on-chain limit still holds.
+   */
+  walletBalance?: () => Promise<string>;
+}
+
+/** How much to draw from the vault for a payment, given what the wallet already holds. */
+export function vaultShortfall(amountAtomic: string, walletAtomic: string | undefined): string {
+  const need = BigInt(amountAtomic) - BigInt(walletAtomic ?? "0");
+  return need > 0n ? need.toString() : "0";
 }
 
 const VAULT_ERRORS: Record<string, string> = {
@@ -266,7 +278,12 @@ export function createLeash(
               refusal = `The vault holds ${opts.vault.asset}; this payment asks for ${intent.asset}.`;
             } else {
               try {
-                fundingTxHash = (await opts.vault.draw(intent.amountAtomic)).txHash;
+                // A failed balance read only means a larger draw; it never lets a payment skip the vault.
+                const held = opts.vault.walletBalance ? await opts.vault.walletBalance().catch(() => "0") : "0";
+                const shortfall = vaultShortfall(intent.amountAtomic, held);
+                if (shortfall !== "0") {
+                  fundingTxHash = (await opts.vault.draw(shortfall)).txHash;
+                }
               } catch (error) {
                 refusal = vaultRefusalReason(error);
               }

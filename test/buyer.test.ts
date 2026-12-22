@@ -5,6 +5,7 @@ import {
   createLeash,
   LeashDeniedError,
   vaultRefusalReason,
+  vaultShortfall,
   type LeashOptions,
 } from "../src/buyer/leash-buyer.js";
 import type {
@@ -267,6 +268,41 @@ describe("createLeash with an on-chain allowance vault", () => {
     const events = await store.list();
     expect(events.map((e) => e.type)).toEqual(["allowed", "settled"]);
     expect(events[0].fundingTxHash).toBe("draw-tx-1");
+  });
+
+  it("uses money already in the agent wallet first and draws only the shortfall", async () => {
+    const v = vault(async () => ({ txHash: "draw-tx-2" }));
+    const funding = { ...v.funding, walletBalance: async () => "4000" };
+    const { leash, store } = makeLeash({ version: 1, perPaymentMaxUsd: 1 }, { amountAtomic: "10000" }, { vault: funding });
+    await leash.fetch(URL_OK);
+    expect(v.draws).toEqual(["6000"]);
+    expect((await store.list())[0].fundingTxHash).toBe("draw-tx-2");
+  });
+
+  it("draws nothing when the wallet already covers the payment, and still pays", async () => {
+    const v = vault(async () => ({ txHash: "never" }));
+    const funding = { ...v.funding, walletBalance: async () => "10000" };
+    const { leash, store } = makeLeash({ version: 1, perPaymentMaxUsd: 1 }, { amountAtomic: "10000" }, { vault: funding });
+    const res = await leash.fetch(URL_OK);
+    expect(res.status).toBe(200);
+    expect(v.draws).toEqual([]);
+    const events = await store.list();
+    expect(events.map((e) => e.type)).toEqual(["allowed", "settled"]);
+    expect(events[0].fundingTxHash).toBeUndefined();
+  });
+
+  it("draws the full amount when the wallet balance cannot be read", async () => {
+    const v = vault(async () => ({ txHash: "draw-tx-3" }));
+    const funding = { ...v.funding, walletBalance: async () => { throw new Error("rpc down"); } };
+    const { leash } = makeLeash({ version: 1, perPaymentMaxUsd: 1 }, { amountAtomic: "10000" }, { vault: funding });
+    await leash.fetch(URL_OK);
+    expect(v.draws).toEqual(["10000"]);
+  });
+
+  it("vaultShortfall never asks for a negative draw", () => {
+    expect(vaultShortfall("10000", "25000")).toBe("0");
+    expect(vaultShortfall("10000", undefined)).toBe("10000");
+    expect(vaultShortfall("10000", "1")).toBe("9999");
   });
 
   it("blocks the payment when the contract refuses the draw, with the contract's reason", async () => {

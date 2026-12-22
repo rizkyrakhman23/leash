@@ -28,8 +28,14 @@ import { vaultDeposit, vaultSetAgent, vaultStatus, type VaultConfig } from "../s
  * $2.00 from the treasury. The agent wallet gets a USDC trustline but no USDC: the vault is
  * its only source of funds. New secrets are appended to .env (never committed).
  *
- *   npx tsx scripts/setup-vault-usdc.ts
+ *   npx tsx scripts/setup-vault-usdc.ts [agentEnvName] [perDrawUsd] [dailyCapUsd]
+ *
+ * Run again with another agent name to add a second agent, with its own caps, to the same vault.
  */
+
+const [agentEnv = "VAULT_AGENT_SECRET", perDrawArg = "0.10", dailyArg = "0.12"] = process.argv.slice(2);
+const perDrawUsd = Number(perDrawArg);
+const dailyCapUsd = Number(dailyArg);
 
 const USDC_ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
 const usdc = new Asset("USDC", USDC_ISSUER);
@@ -101,7 +107,7 @@ async function soroban(kp: Keypair, op: xdr.Operation): Promise<{ hash: string; 
 async function main(): Promise<void> {
   const funder = Keypair.fromSecret(process.env.AGENT_A_SECRET ?? "");
   const treasury = secretFromEnv("LEASH_TREASURY_SECRET");
-  const agent = secretFromEnv("VAULT_AGENT_SECRET");
+  const agent = secretFromEnv(agentEnv);
   for (const kp of [treasury, agent]) {
     await ensureAccount(kp);
     await ensureTrustline(kp);
@@ -133,8 +139,8 @@ async function main(): Promise<void> {
   }
 
   const cfg: VaultConfig = { rpcUrl: "https://soroban-testnet.stellar.org", networkPassphrase: Networks.TESTNET, contractId };
-  const set = await vaultSetAgent(cfg, treasury.secret(), agent.publicKey(), usdToAtomic(0.1), usdToAtomic(0.12));
-  console.log(`set_agent(agent, per draw $0.10, per day $0.12): ${tx(set.txHash)}`);
+  const set = await vaultSetAgent(cfg, treasury.secret(), agent.publicKey(), usdToAtomic(perDrawUsd), usdToAtomic(dailyCapUsd));
+  console.log(`set_agent(${agentEnv}, per draw $${perDrawUsd}, per day $${dailyCapUsd}): ${tx(set.txHash)}`);
   const status = await vaultStatus(cfg, agent.publicKey());
   if (BigInt(status.balanceAtomic) < BigInt(usdToAtomic(1))) {
     const dep = await vaultDeposit(cfg, treasury.secret(), usdToAtomic(2));
