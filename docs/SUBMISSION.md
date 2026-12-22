@@ -26,7 +26,7 @@ x402 makes an HTTP API payable per request in USDC on Stellar. It leaves three p
 
 An MCP server exposes the same pieces to Claude, Cursor or any MCP agent: pay under a policy, read status, check a seller before paying.
 
-What is verified on testnet: ledger revenue equals the on-chain balance change; Observatory counts equal the ledger for the same address; the analyst's wallet equals float plus revenue minus cost; paid and blocked calls through MCP. The Soroban allowance vault is compiled (12 of 12 tests), deployed to testnet at `CCZHB7GT7FCVS7EX2IHLW5WVCJMZND6A3C4KOENGIPYQZOAV5K5CLDB2` and exercised live: two draws inside the caps succeeded, a draw over the daily cap and a draw over the per-draw max were rejected by the contract. What is not claimed: independent repeat users (our demo customers share one funder), mainnet use, an audit, or that the vault is wired into the TypeScript policy engine (it is a separate on-chain funding source for now). Heuristic signals are labelled as signals.
+What is verified on testnet: ledger revenue equals the on-chain balance change; Observatory counts equal the ledger for the same address; the analyst's wallet equals float plus revenue minus cost; paid and blocked calls through MCP. The Soroban allowance vault (12 of 12 tests) is wired into Leash on testnet: the agent wallet holds no USDC, each allowed payment is first drawn from vault `CBFPTQWVSATOCVCZHOSG3LBUKX6PPKU4SHUBLX4EGCDU77LSKG4LP5SD`, a $0.75 buy and a buy over the daily cap were refused by the contract, and the same key could not pay at all without Leash (`npm run demo:vault-pay`, tx links in the README). The MCP server uses it too. What is not claimed: independent repeat users (our demo customers share one funder), mainnet use, an audit,. Heuristic signals are labelled as signals.
 
 ## Challenges
 
@@ -36,7 +36,7 @@ What is verified on testnet: ledger revenue equals the on-chain balance change; 
 
 ## What is next
 
-- Wire the deployed Soroban allowance vault into the policy engine as an on-chain funding source.
+- Audit the allowance vault, and let it pay sellers directly so nothing rests in the agent wallet.
 - Pay-on-valid-response with refund.
 - A hosted Observatory and a weekly ecosystem report; pubnet funder allow-lists.
 
@@ -45,7 +45,8 @@ What is verified on testnet: ledger revenue equals the on-chain balance change; 
 - Repository: https://github.com/rizkyrakhman23/leash
 - Video: https://youtu.be/6ol0CFbWvDg
 - Live demo: https://rizkyrakhman23.github.io/leash/observatory/ (static page, runs in the browser against public Horizon, mainnet and testnet; paste any x402 seller address or click an example)
-- Vault contract (testnet): `CCZHB7GT7FCVS7EX2IHLW5WVCJMZND6A3C4KOENGIPYQZOAV5K5CLDB2`; example txs: https://stellar.expert/explorer/testnet/tx/7c12593f426ec4df30989e6bbe9190166f4f45f78d22693dc21eeb10f24adc83 and https://stellar.expert/explorer/testnet/tx/a6e612785ba1d68ce9cc2d0456ad8b686eb22ec407a52cea9f94a1cce4897b58
+- USDC vault wired into Leash (testnet): `CBFPTQWVSATOCVCZHOSG3LBUKX6PPKU4SHUBLX4EGCDU77LSKG4LP5SD`; refused-by-contract run and tx links: https://github.com/rizkyrakhman23/leash#on-chain-spend-limits-even-a-stolen-key-cannot-overspend
+- First vault (testnet XLM): `CCZHB7GT7FCVS7EX2IHLW5WVCJMZND6A3C4KOENGIPYQZOAV5K5CLDB2`; example txs: https://stellar.expert/explorer/testnet/tx/7c12593f426ec4df30989e6bbe9190166f4f45f78d22693dc21eeb10f24adc83 and https://stellar.expert/explorer/testnet/tx/a6e612785ba1d68ce9cc2d0456ad8b686eb22ec407a52cea9f94a1cce4897b58
 - Orbit Analyst address: `GDP6PHYIQFIGG5NKIONS6CMAXGUHMPYFCQKEBS3YXGJM6ISGQAGN344O` (testnet)
 - Demo seller address: `GBIJ27JR4P2SNCLN55UA2XWWMTHM6YMUWGRXBLQ5B57QQGJCS3EVVYVF` (testnet)
 - Live mainnet report, updated daily (every Built on Stellar facilitator settlement, 4,416 payments, 45 sellers, cross-checked against the public tracker feed): https://rizkyrakhman23.github.io/leash/live/ . Method and limits: https://github.com/rizkyrakhman23/leash/blob/main/docs/MAINNET_REPORT.md

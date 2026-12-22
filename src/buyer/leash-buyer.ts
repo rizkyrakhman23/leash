@@ -33,6 +33,38 @@ export interface LeashOptions {
   source?: EventSource;
   /** Revenue this agent has earned as a seller (USD). Feeds the solvency rule. */
   revenue?: () => Promise<number>;
+  /**
+   * On-chain enforcement. When set, every payment the policy allows is first funded by drawing
+   * exactly its amount from the allowance vault contract into the agent wallet. If the contract
+   * refuses (per-draw maximum, daily cap, agent revoked, vault empty), the payment is denied.
+   * Keep the agent wallet empty of the payment asset so the vault is its only source of funds.
+   */
+  vault?: VaultFunding;
+}
+
+export interface VaultFunding {
+  /** The token the vault holds (Soroban contract id). Payments in any other asset are denied. */
+  asset: string;
+  draw: (amountAtomic: string) => Promise<{ txHash: string }>;
+}
+
+const VAULT_ERRORS: Record<string, string> = {
+  "#2": "the vault is not initialised",
+  "#3": "invalid amount",
+  "#4": "this agent is not active in the vault (revoked or never added)",
+  "#5": "above the vault's per-draw maximum",
+  "#6": "above the vault's daily cap",
+  "#7": "the vault does not hold enough funds",
+};
+
+/** Turns a Soroban contract error from the vault into a readable reason. */
+export function vaultRefusalReason(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error);
+  const code = /Error\(Contract, (#\d+)\)/.exec(text)?.[1];
+  if (code && VAULT_ERRORS[code]) {
+    return `Vault refused on-chain: ${VAULT_ERRORS[code]} (contract error ${code}).`;
+  }
+  return `Vault draw failed, payment blocked: ${text.slice(0, 200)}`;
 }
 
 export interface Leash {
@@ -226,9 +258,39 @@ export function createLeash(
             return { abort: true as const, reason: `[${decision.code}] ${decision.message}` };
           }
 
+          // On-chain step: the vault contract must agree to fund this exact amount.
+          let fundingTxHash: string | undefined;
+          if (opts.vault) {
+            let refusal: string | undefined;
+            if (intent.asset !== opts.vault.asset) {
+              refusal = `The vault holds ${opts.vault.asset}; this payment asks for ${intent.asset}.`;
+            } else {
+              try {
+                fundingTxHash = (await opts.vault.draw(intent.amountAtomic)).txHash;
+              } catch (error) {
+                refusal = vaultRefusalReason(error);
+              }
+            }
+            if (refusal !== undefined) {
+              const error = new LeashDeniedError("VAULT_DENIED", "vault", refusal, intent);
+              if (ctx) {
+                ctx.denied = error;
+              }
+              await appendEvent({
+                ...baseEvent(intent, "denied"),
+                denyCode: "VAULT_DENIED",
+                message: refusal,
+              });
+              return { abort: true as const, reason: `[VAULT_DENIED] ${refusal}` };
+            }
+          }
+
           const event = baseEvent(intent, "allowed");
           if (approved) {
             event.message = "approved";
+          }
+          if (fundingTxHash) {
+            event.fundingTxHash = fundingTxHash;
           }
           await appendEvent(event);
           if (ctx) {

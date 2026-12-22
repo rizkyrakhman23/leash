@@ -4,6 +4,7 @@ import { USDC_TESTNET_SAC } from "../src/constants.js";
 import {
   createLeash,
   LeashDeniedError,
+  vaultRefusalReason,
   type LeashOptions,
 } from "../src/buyer/leash-buyer.js";
 import type {
@@ -239,5 +240,70 @@ describe("createLeash buyer", () => {
     );
     await leash.fetch(URL_OK);
     expect(seen.map((e) => e.type)).toEqual(["allowed", "settled"]);
+  });
+});
+
+describe("createLeash with an on-chain allowance vault", () => {
+  function vault(behaviour: (amount: string) => Promise<{ txHash: string }>) {
+    const draws: string[] = [];
+    return {
+      draws,
+      funding: {
+        asset: USDC_TESTNET_SAC,
+        draw: async (amount: string) => {
+          draws.push(amount);
+          return behaviour(amount);
+        },
+      },
+    };
+  }
+
+  it("draws exactly the payment amount from the vault before paying, and records the draw", async () => {
+    const v = vault(async () => ({ txHash: "draw-tx-1" }));
+    const { leash, store } = makeLeash({ version: 1, perPaymentMaxUsd: 1 }, { amountAtomic: "10000" }, { vault: v.funding });
+    const res = await leash.fetch(URL_OK);
+    expect(res.status).toBe(200);
+    expect(v.draws).toEqual(["10000"]);
+    const events = await store.list();
+    expect(events.map((e) => e.type)).toEqual(["allowed", "settled"]);
+    expect(events[0].fundingTxHash).toBe("draw-tx-1");
+  });
+
+  it("blocks the payment when the contract refuses the draw, with the contract's reason", async () => {
+    const v = vault(async () => {
+      throw new Error("Vault draw simulation failed: HostError: Error(Contract, #6)");
+    });
+    const { leash, store } = makeLeash({ version: 1, perPaymentMaxUsd: 1 }, {}, { vault: v.funding });
+    const err = await leash.fetch(URL_OK).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(LeashDeniedError);
+    expect((err as LeashDeniedError).code).toBe("VAULT_DENIED");
+    expect((err as LeashDeniedError).message).toContain("daily cap");
+    const events = await store.list();
+    expect(events.map((e) => e.type)).toEqual(["denied"]);
+    expect(events[0].denyCode).toBe("VAULT_DENIED");
+  });
+
+  it("never touches the vault when the off-chain policy already says no", async () => {
+    const v = vault(async () => ({ txHash: "should-not-happen" }));
+    const { leash } = makeLeash({ version: 1, killSwitch: true }, {}, { vault: v.funding });
+    await expect(leash.fetch(URL_OK)).rejects.toBeInstanceOf(LeashDeniedError);
+    expect(v.draws).toEqual([]);
+  });
+
+  it("denies a payment in an asset the vault does not hold", async () => {
+    const v = vault(async () => ({ txHash: "x" }));
+    const { leash } = makeLeash({ version: 1, perPaymentMaxUsd: 1 }, {}, { vault: { ...v.funding, asset: "COTHERTOKEN" } });
+    const err = await leash.fetch(URL_OK).catch((e: unknown) => e);
+    expect((err as LeashDeniedError).code).toBe("VAULT_DENIED");
+    expect(v.draws).toEqual([]);
+  });
+});
+
+describe("vaultRefusalReason", () => {
+  it("names each contract error and keeps unknown errors visible", () => {
+    expect(vaultRefusalReason(new Error("Error(Contract, #5)"))).toContain("per-draw maximum");
+    expect(vaultRefusalReason(new Error("Error(Contract, #4)"))).toContain("not active");
+    expect(vaultRefusalReason(new Error("Error(Contract, #7)"))).toContain("enough funds");
+    expect(vaultRefusalReason(new Error("network down"))).toContain("network down");
   });
 });

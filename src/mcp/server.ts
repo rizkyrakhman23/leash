@@ -9,6 +9,8 @@ import { LeashDeniedError, createLeash } from "../index.js";
 import type { Leash, LeashPolicy } from "../index.js";
 import { JsonlStore } from "../store/jsonl-store.js";
 import { buildReport } from "../observatory/report.js";
+import { vaultDraw, vaultNetworkPassphrase } from "../buyer/vault.js";
+import { STELLAR_PUBNET, USDC_PUBNET_SAC, USDC_TESTNET_SAC } from "../constants.js";
 
 /**
  * MCP server: lets any MCP-capable agent (Claude, Cursor, ...) pay x402 APIs on
@@ -18,6 +20,8 @@ import { buildReport } from "../observatory/report.js";
  *   LEASH_AGENT_SECRET  Stellar secret key of the agent wallet (never sent to the model)
  *   LEASH_POLICY_PATH   optional JSON file with a LeashPolicy; default is deliberately tight
  *   LEASH_LEDGER_PATH   optional ledger file, default data/ledger.mcp.jsonl
+ *   LEASH_VAULT_CONTRACT_ID  optional allowance vault: each payment is drawn from it first, so its
+ *                       on-chain caps apply even if this process or its policy is bypassed
  *   STELLAR_NETWORK     default stellar:testnet
  */
 
@@ -49,7 +53,24 @@ function getLeash(): Leash {
   if (!secretKey) {
     throw new Error("LEASH_AGENT_SECRET is not set for this MCP server, so it cannot pay. Read-only tools still work.");
   }
-  leash = createLeash({ agentId: "mcp-agent", secretKey, network, policy: loadPolicy(), store });
+  // Optional on-chain enforcement: every payment must first be funded by the allowance vault.
+  const vaultId = process.env.LEASH_VAULT_CONTRACT_ID;
+  const vault = vaultId
+    ? {
+        asset: network === STELLAR_PUBNET ? USDC_PUBNET_SAC : USDC_TESTNET_SAC,
+        draw: (amountAtomic: string) =>
+          vaultDraw(
+            {
+              rpcUrl: process.env.STELLAR_RPC_URL ?? (network === STELLAR_PUBNET ? "https://mainnet.sorobanrpc.com" : "https://soroban-testnet.stellar.org"),
+              networkPassphrase: vaultNetworkPassphrase(network),
+              contractId: vaultId,
+            },
+            secretKey,
+            amountAtomic,
+          ),
+      }
+    : undefined;
+  leash = createLeash({ agentId: "mcp-agent", secretKey, network, policy: loadPolicy(), store, vault });
   return leash;
 }
 
@@ -82,7 +103,14 @@ server.registerTool(
           tx = undefined;
         }
       }
-      return text({ status: res.status, paid: Boolean(tx), txHash: tx, body }, !res.ok);
+      // The vault draw that funded this payment, when on-chain enforcement is on.
+      let fundingTxHash: string | undefined;
+      if (tx && process.env.LEASH_VAULT_CONTRACT_ID) {
+        const events = await store.list({ role: "buyer", agentId: "mcp-agent" });
+        const settled = events.find((e) => e.type === "settled" && e.txHash === tx);
+        fundingTxHash = events.find((e) => e.id === settled?.refId)?.fundingTxHash;
+      }
+      return text({ status: res.status, paid: Boolean(tx), txHash: tx, fundingTxHash, body }, !res.ok);
     } catch (error) {
       if (error instanceof LeashDeniedError) {
         return text({ blocked: true, code: error.code, rule: error.rule, message: error.message }, true);

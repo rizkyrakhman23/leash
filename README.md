@@ -10,13 +10,13 @@
 2. **See the finding made with it, updated daily**: https://rizkyrakhman23.github.io/leash/live/ . Every x402 settlement of the Built on Stellar facilitator on mainnet (4,416), re-scored for independent repeat buyers, cross-checked hash by hash against another public count. Method, limits and our own corrections: [docs/MAINNET_REPORT.md](docs/MAINNET_REPORT.md).
 3. **Run it yourself, no keys needed**: `npm install && npm test && npx tsc --noEmit` (81 tests), then `npm run demo:seed && npm run demo:dashboard` and open http://localhost:4021/leash (simulated data, labelled as such). Checked from a fresh clone on 22 Dec 2026.
 
-On-chain proof: the Soroban allowance vault is deployed on testnet (contract `CCZHB7GT7FCVS7EX2IHLW5WVCJMZND6A3C4KOENGIPYQZOAV5K5CLDB2`, see [contracts/allowance-vault](contracts/allowance-vault/README.md)); the demo video is https://youtu.be/6ol0CFbWvDg .
+On-chain proof: spend limits are enforced by a Soroban contract on testnet, even against the agent's own key. See [On-chain spend limits](#on-chain-spend-limits-even-a-stolen-key-cannot-overspend) for the run and its transactions. The demo video is https://youtu.be/6ol0CFbWvDg .
 
 x402 lets an agent pay for an HTTP API per request. It works, and it leaves three problems open. Leash closes them, and each one has a live, checkable proof.
 
 | Problem | What Leash does | Proof you can open |
 |---|---|---|
-| An agent key is a blank cheque | **Leash policy engine**: budgets, allow-lists, kill switch, audit log, and a new **solvency rule** (an agent may only spend what it has earned) | `npm run demo:solvency` blocks an agent with `INSOLVENT` after its float is gone, on testnet |
+| An agent key is a blank cheque | **Leash policy engine**: budgets, allow-lists, kill switch, audit log, and a new **solvency rule** (an agent may only spend what it has earned). **Backed on-chain** by a Soroban allowance vault: the agent wallet stays empty and every payment must be drawn from the vault, inside caps the contract enforces | `npm run demo:vault-pay`: two buys refused by the contract, then the same key fails to pay without Leash. `npm run demo:solvency` blocks an agent with `INSOLVENT` |
 | Nobody can show that an agent can run as a business | **Orbit Analyst**: a self-funding agent that sells reports and buys its own inputs, with a public profit and loss | `/orbit/`: every revenue and cost row links to a Stellar transaction |
 | "Repeat usage" is easy to fake and hard to measure | **Observatory**: paste any seller address, get repeat usage from public chain data, with self-funded and single-operator traffic called out | `/observatory/` |
 
@@ -25,6 +25,32 @@ x402 lets an agent pay for an HTTP API per request. It works, and it leaves thre
 **First finding with it: [How much of x402 usage on Stellar mainnet comes back?](docs/MAINNET_REPORT.md)** ([live page](https://rizkyrakhman23.github.io/leash/live/), updated every day by GitHub Actions). Every settlement of the Built on Stellar facilitator, 4,416 payments to 45 sellers: 29 sellers have at most one independent buyer, 39% of payments come from the seller itself or accounts it funded, and where a seller has several independent buyers, 12 of 16 keep at least one that returns. Every seller also gets a README badge with its own number.
 
 There is also an **MCP server**, so Claude, Cursor or any MCP agent can pay Stellar APIs under a Leash policy and check a seller before paying it.
+
+## On-chain spend limits: even a stolen key cannot overspend
+
+Most spend guards live in the agent's own process. If the key leaks, or the code is bypassed, the guard is gone. Leash can put the limit in a contract instead:
+
+1. The agent wallet holds **no USDC**.
+2. When the policy allows a payment, Leash first **draws exactly that amount** from the allowance vault ([`contracts/allowance-vault`](contracts/allowance-vault/README.md)) into the agent wallet, then pays the x402 seller.
+3. The contract caps each draw and each UTC day per agent. If it refuses, nothing is paid (`VAULT_DENIED`, with the contract's reason).
+
+```ts
+createLeash({ agentId, secretKey, policy,
+  vault: { asset: USDC_TESTNET_SAC, draw: (amount) => vaultDraw(vaultConfig, secretKey, amount) } });
+```
+
+Run on Stellar testnet on 22 Dec 2026 (`npm run demo:vault-pay`), vault `CBFPTQWVSATOCVCZHOSG3LBUKX6PPKU4SHUBLX4EGCDU77LSKG4LP5SD` holding $2.00 testnet USDC, agent capped at $0.10 per draw and $0.12 per day. The off-chain policy was set loose on purpose, so every refusal below comes from the contract:
+
+| Step | Result | Transactions |
+|---|---|---|
+| Buy $0.01 | vault draw, then x402 payment | [draw](https://stellar.expert/explorer/testnet/tx/4f40ddecef3df55f9f7c5a200792a3e75e4f89b59a6c3eab0313885ef99944c7), [payment](https://stellar.expert/explorer/testnet/tx/e03b9e1f0079c56d263a04b0db3f5b7edbe35a070800e7382db6e2331e496300) |
+| Buy $0.05 | vault draw, then x402 payment | [draw](https://stellar.expert/explorer/testnet/tx/468100d79dbfe4038943007afe0e4b03cda22a4b19e58578c758e27370dd93a8), [payment](https://stellar.expert/explorer/testnet/tx/b44316b3ad8b624cf72ea7ceacf932b66247b0854eaf8b95bf3b93aad3b4e39d) |
+| Buy $0.75 | **refused by the contract**: above the per-draw maximum (error #5) | none, nothing moved |
+| Buy $0.05 | vault draw, then x402 payment | [draw](https://stellar.expert/explorer/testnet/tx/1c89dc4680068dc586d3f0faed6b9e650926c281e13823c831a948c56570f4e8), [payment](https://stellar.expert/explorer/testnet/tx/3a942da13699f4fadc5715175af1bfae907c630543edcca7fcac421fbce9a38d) |
+| Buy $0.05 | **refused by the contract**: above the daily cap (error #6) | none |
+| **Same key, without Leash**, pay $0.05 directly | **cannot pay**: the wallet holds 0 USDC | none |
+
+After the run the vault held $1.89 and the agent wallet 0 USDC. The MCP server does the same when `LEASH_VAULT_CONTRACT_ID` is set: through `leash_fetch` a $0.001 call was paid with its [vault draw](https://stellar.expert/explorer/testnet/tx/e734986b5b2b7176bbe72b86e4a38e67b1588b1b1daeb8e349bbbc20fb304d5a) and [payment](https://stellar.expert/explorer/testnet/tx/5723ed8558f89e1f0fce4071112de0e7a58c58b93b9e8a5d7119bfbf3c1c353d), and a $0.01 call was refused with the contract's daily-cap reason (`npx tsx scripts/mcp-smoke.mts <url>`). To set up your own vault on testnet: `npm run setup:vault`.
 
 ## Why this matters to Stellar
 
@@ -124,12 +150,12 @@ Not claimed:
 - The demo customers share one funder, so the Observatory correctly calls them one operator. Independent repeat usage needs independent users; we did not fabricate any.
 - Observatory signals are heuristics from public data. A shared funder on testnet is a weak signal because faucets fund unrelated accounts.
 - The ledger is an append-only JSONL file for one writer process; it is not a database.
-- The Soroban allowance vault (`contracts/allowance-vault/`) is compiled, passes its 12 tests and is deployed on testnet at `CCZHB7GT7FCVS7EX2IHLW5WVCJMZND6A3C4KOENGIPYQZOAV5K5CLDB2` (testnet XLM as the vault token), with in-cap draws accepted and over-cap draws rejected on chain (details and tx links in its README). It is not audited and not yet wired into the TypeScript policy engine.
+- The Soroban allowance vault (`contracts/allowance-vault/`) passes its 12 tests and is wired into Leash on testnet (USDC vault `CBFPTQWVSATOCVCZHOSG3LBUKX6PPKU4SHUBLX4EGCDU77LSKG4LP5SD`, run above). It is not audited. Its guarantee holds only while the vault is the agent wallet's only source of the payment asset: a draw that is not followed by a payment (for example a seller error) leaves that amount in the agent wallet. An earlier XLM vault, `CCZHB7GT7FCVS7EX2IHLW5WVCJMZND6A3C4KOENGIPYQZOAV5K5CLDB2`, shows the contract alone.
 - Policy amounts are enforced in USD for USDC only. Other assets are denied with `ASSET_NOT_PRICED`.
 
 ## Roadmap
 
-- Wire the deployed allowance vault into the policy engine as an on-chain funding source.
+- Audit the allowance vault; let the vault pay the seller directly (contract account) so no amount ever rests in the agent wallet.
 - Pay-on-valid-response: hold a payment until the response passes a schema or hash check, refund otherwise.
 - A hosted Observatory with a weekly ecosystem report; pubnet funder allow-lists for exchanges.
 - MPP session mode, multi-process ledger locking, approval webhooks.

@@ -14,6 +14,12 @@ Status: written against `soroban-sdk = "30.1.0"`. Not audited. Testnet only.
 
 Not claimed: the vault is not yet wired into the TypeScript policy engine, and it has had no external audit.
 
+## Wired into Leash, with testnet USDC (22 Dec 2026)
+
+A second instance holds testnet USDC and funds a real x402 agent: `CBFPTQWVSATOCVCZHOSG3LBUKX6PPKU4SHUBLX4EGCDU77LSKG4LP5SD` (owner/treasury `GBWHMMZCOBS2LSVBJDPKET4GBZYQUOOJUI44KGOR6ALXKHYCS3YJMFP6`, agent `GBEFFO2TMKWMJIPSV3JSAN4JTDTWU6YHKKPZ7QXSMYXINH3KSQWSIEJF`, $0.10 per draw, $0.12 per UTC day). Set up with `npm run setup:vault`: [code upload](https://stellar.expert/explorer/testnet/tx/9e69c752792334ac8fcfd0d314bbad84761b4684f9546a1c336b090715299ff9), [deploy](https://stellar.expert/explorer/testnet/tx/9e0990cf71792f70d367f2353fcff031ab6829d6ea0839f5020095a71f80e2eb), [init](https://stellar.expert/explorer/testnet/tx/dad61bd4e81d7fdd32de8d666b2260b10a6d8356af8cf4a188df8706ef8b2512), [set_agent](https://stellar.expert/explorer/testnet/tx/9ea6d2ab7ed517eaf593c615874a9f30bb5968d17a135033a8262abddac59821), [deposit $2](https://stellar.expert/explorer/testnet/tx/7d6156336abe0fb9820acc5b2d3410b57b4553cf0825ffa97f7abe8d5807f434).
+
+`createLeash({ ..., vault })` draws each allowed payment from it before paying; `npm run demo:vault-pay` shows three paid buys, two buys refused by the contract (errors #5 and #6) and the same key failing to pay without Leash. The run and every transaction are in the [main README](../../README.md#on-chain-spend-limits-even-a-stolen-key-cannot-overspend).
+
 ## Build and test
 
 ```bash

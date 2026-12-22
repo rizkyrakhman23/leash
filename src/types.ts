@@ -6,7 +6,9 @@ export type DenyCode =
   | "KILL_SWITCH" | "PER_PAYMENT_MAX" | "WINDOW_LIMIT" | "LIFETIME_BUDGET"
   | "RATE_LIMIT" | "HOST_NOT_ALLOWED" | "HOST_DENIED"
   | "PAYTO_NOT_ALLOWED" | "PAYTO_DENIED" | "NETWORK_NOT_ALLOWED"
-  | "ASSET_NOT_PRICED" | "NEEDS_APPROVAL" | "STORE_ERROR" | "INSOLVENT";
+  | "ASSET_NOT_PRICED" | "NEEDS_APPROVAL" | "STORE_ERROR" | "INSOLVENT"
+  // The on-chain allowance vault refused to fund the payment.
+  | "VAULT_DENIED";
 
 export interface WindowLimit { window: WindowName; maxUsd: number; scope: LimitScope; }
 
@@ -61,6 +63,7 @@ export interface LedgerEvent {
   amountAtomic: string; amountUsd: number;
   payTo: string; payer?: string;
   txHash?: string;
+  fundingTxHash?: string;     // buyer: the vault draw that funded this payment, when a vault is used
   denyCode?: DenyCode; message?: string;
   source: EventSource;
 }
