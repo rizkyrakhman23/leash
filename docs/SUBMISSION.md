@@ -43,7 +43,7 @@ What is verified on testnet: ledger revenue equals the on-chain balance change; 
 ## Links to fill in
 
 - Repository: https://github.com/rizkyrakhman23/leash
-- Video: `<VIDEO_URL>` (fill in after the YouTube upload)
+- Video: https://youtu.be/6ol0CFbWvDg
 - Live demo: none hosted; run locally (see "How to run" in the README). Judges can read the live testnet data with the Observatory against the addresses below.
 - Vault contract (testnet): `CCZHB7GT7FCVS7EX2IHLW5WVCJMZND6A3C4KOENGIPYQZOAV5K5CLDB2`; example txs: https://stellar.expert/explorer/testnet/tx/7c12593f426ec4df30989e6bbe9190166f4f45f78d22693dc21eeb10f24adc83 and https://stellar.expert/explorer/testnet/tx/a6e612785ba1d68ce9cc2d0456ad8b686eb22ec407a52cea9f94a1cce4897b58
 - Orbit Analyst address: `GDP6PHYIQFIGG5NKIONS6CMAXGUHMPYFCQKEBS3YXGJM6ISGQAGN344O` (testnet)
