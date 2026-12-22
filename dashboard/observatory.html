@@ -18,6 +18,8 @@
   button { background:var(--blue); color:#04111f; border-color:var(--blue); font-weight:600; cursor:pointer; }
   button.ghost { background:transparent; color:var(--blue); }
   .hint { color:var(--muted); font-size:13px; margin:0 0 16px; }
+  .examples { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 12px; }
+  .examples button { padding:6px 10px; font-size:13px; }
   .verdict { background:#10243d; border:1px solid #1f4a7a; border-radius:10px; padding:14px 16px; margin:16px 0; }
   .error { background:#3d1418; border:1px solid #7a1f27; border-radius:10px; padding:14px 16px; margin:16px 0; }
   .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:12px; margin:12px 0 20px; }
@@ -51,8 +53,8 @@
     <input type="text" id="address" placeholder="G... seller (payTo) address" autocomplete="off" spellcheck="false" aria-label="Seller address">
     <select id="network" aria-label="Network"><option value="testnet">Testnet</option><option value="pubnet">Pubnet</option></select>
     <button type="submit">Analyze</button>
-    <button type="button" class="ghost" id="example" hidden>Try the demo seller</button>
   </form>
+  <div id="examples" class="examples"></div>
   <p class="hint">Reads the public Horizon API. Takes a few seconds. The result is a set of signals, not a verdict about anyone.</p>
   <div id="out"></div>
 </main>

@@ -10,6 +10,8 @@ x402 lets an agent pay for an HTTP API per request. It works, and it leaves thre
 | Nobody can show that an agent can run as a business | **Orbit Analyst**: a self-funding agent that sells reports and buys its own inputs, with a public profit and loss | `/orbit/`: every revenue and cost row links to a Stellar transaction |
 | "Repeat usage" is easy to fake and hard to measure | **Observatory**: paste any seller address, get repeat usage from public chain data, with self-funded and single-operator traffic called out | `/observatory/` |
 
+**Live Observatory (no install, runs in your browser, reads public Horizon, mainnet and testnet): https://rizkyrakhman23.github.io/leash/observatory/**
+
 There is also an **MCP server**, so Claude, Cursor or any MCP agent can pay Stellar APIs under a Leash policy and check a seller before paying it.
 
 ## Why this matters to Stellar
@@ -52,6 +54,8 @@ npm run demo:seed && npm run demo:dashboard   # seller dashboard with labelled s
 ```
 
 **Full testnet run** (needs a Circle testnet USDC faucet drop for one account):
+
+The hosted page is a static build of the same engine (`npm run build:site` writes `docs/observatory/`, served by GitHub Pages). It needs no server: the report is computed in your browser from the public Horizon API. Examples on the page are real mainnet USDC sellers whose addresses come from the public feed of another entry, `stellar-x402-tracker`. As a cross-check, for the first example seller the Observatory counted 326 x402 payments where that tracker lists 325; we did not investigate the difference of one, and the Observatory scans only the latest 1,000 operations of a busy seller (the page says when a scan is truncated). Payments in tokens other than Circle USDC are not counted by design.
 
 ## Quickstart (testnet)
 

@@ -14,6 +14,7 @@
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/node": "^22",
+    "esbuild": "^0.28.2",
     "tsx": "^4",
     "typescript": "^5.6",
     "vitest": "^2"
@@ -37,7 +38,8 @@
     "demo:hub": "tsx demo/hub.ts",
     "demo:customers": "tsx demo/orbit-customers.ts",
     "demo:solvency": "tsx demo/solvency-proof.ts",
-    "mcp": "tsx src/mcp/server.ts"
+    "mcp": "tsx src/mcp/server.ts",
+    "build:site": "node scripts/build-site.mjs"
   },
   "type": "module",
   "version": "0.1.0"

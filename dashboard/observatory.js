@@ -72,14 +72,27 @@ function render(r) {
   out.append(h("p", { class: "hint" }, `Network: ${net}. Generated ${new Date(r.generatedAt).toISOString()}.`));
 }
 
+// Static mode (GitHub Pages): the report engine is bundled and runs in the browser, reading public Horizon.
+// Server mode (default): the same engine runs behind /observatory/api/report.
+const STATIC = window.LEASH_STATIC;
+const ADDRESS = /^G[A-Z2-7]{55}$/;
+
+async function getReport(address, network) {
+  if (STATIC) {
+    if (!ADDRESS.test(address)) throw new Error("Enter a Stellar public address that starts with G and is 56 characters long.");
+    return STATIC.buildReport(address, network);
+  }
+  const res = await fetch(`/observatory/api/report?address=${encodeURIComponent(address)}&network=${network}`);
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error || "Request failed");
+  return body;
+}
+
 async function run(address, network) {
-  out.replaceChildren(h("p", { class: "hint" }, "Reading the chain..."));
+  out.replaceChildren(h("p", { class: "hint" }, "Reading the chain... a busy seller can take up to 20 seconds."));
   history.replaceState(null, "", `?address=${encodeURIComponent(address)}&network=${network}`);
   try {
-    const res = await fetch(`/observatory/api/report?address=${encodeURIComponent(address)}&network=${network}`);
-    const body = await res.json();
-    if (!res.ok) throw new Error(body.error || "Request failed");
-    render(body);
+    render(await getReport(address, network));
   } catch (e) {
     out.replaceChildren(h("div", { class: "error" }, e.message));
   }
@@ -87,10 +100,14 @@ async function run(address, network) {
 
 $("form").addEventListener("submit", (e) => { e.preventDefault(); const a = $("address").value.trim(); if (a) run(a, $("network").value); });
 const params = new URLSearchParams(location.search);
-fetch("/observatory/api/config").then((r) => r.json()).then((cfg) => {
-  if (cfg.exampleAddress) {
-    const btn = $("example"); btn.hidden = false;
-    btn.addEventListener("click", () => { $("address").value = cfg.exampleAddress; $("network").value = cfg.exampleNetwork; run(cfg.exampleAddress, cfg.exampleNetwork); });
+const configPromise = STATIC ? Promise.resolve(STATIC.config) : fetch("/observatory/api/config").then((r) => r.json());
+configPromise.then((cfg) => {
+  const examples = cfg.examples || (cfg.exampleAddress ? [{ label: "Try the demo seller", address: cfg.exampleAddress, network: cfg.exampleNetwork }] : []);
+  const box = $("examples");
+  for (const ex of examples) {
+    const btn = h("button", { type: "button", class: "ghost" }, ex.label);
+    btn.addEventListener("click", () => { $("address").value = ex.address; $("network").value = ex.network; run(ex.address, ex.network); });
+    box.append(btn);
   }
   if (params.get("address")) { $("address").value = params.get("address"); $("network").value = params.get("network") === "pubnet" ? "pubnet" : "testnet"; run($("address").value, $("network").value); }
 });
