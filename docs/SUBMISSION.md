@@ -48,5 +48,5 @@ What is verified on testnet: ledger revenue equals the on-chain balance change; 
 - Vault contract (testnet): `CCZHB7GT7FCVS7EX2IHLW5WVCJMZND6A3C4KOENGIPYQZOAV5K5CLDB2`; example txs: https://stellar.expert/explorer/testnet/tx/7c12593f426ec4df30989e6bbe9190166f4f45f78d22693dc21eeb10f24adc83 and https://stellar.expert/explorer/testnet/tx/a6e612785ba1d68ce9cc2d0456ad8b686eb22ec407a52cea9f94a1cce4897b58
 - Orbit Analyst address: `GDP6PHYIQFIGG5NKIONS6CMAXGUHMPYFCQKEBS3YXGJM6ISGQAGN344O` (testnet)
 - Demo seller address: `GBIJ27JR4P2SNCLN55UA2XWWMTHM6YMUWGRXBLQ5B57QQGJCS3EVVYVF` (testnet)
-- Mainnet survey made with the Observatory (45 sellers, 3,438 facilitator-verified payments): https://github.com/rizkyrakhman23/leash/blob/main/docs/MAINNET_REPORT.md
+- Live mainnet report, updated daily (every Built on Stellar facilitator settlement, 4,416 payments, 45 sellers, cross-checked against the public tracker feed): https://rizkyrakhman23.github.io/leash/live/ . Method and limits: https://github.com/rizkyrakhman23/leash/blob/main/docs/MAINNET_REPORT.md
 - Payments counted by the Observatory on 22 Dec 2026: 13 payments, $0.65, 3 agents (re-read the Observatory right before submitting; the number grows if the daily script runs again)

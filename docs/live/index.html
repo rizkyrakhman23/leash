@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leash live report: who comes back to x402 sellers on Stellar mainnet</title>
+<meta name="description" content="Every x402 settlement of the Built on Stellar facilitator on mainnet, re-scored daily for independent repeat buyers and self-generated traffic.">
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --blue:#58a6ff; --green:#3fb950; --red:#f85149; --amber:#d29922; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  main { max-width:1100px; margin:0 auto; padding:24px 16px 64px; }
+  h1 { margin:8px 0 4px; font-size:28px; }
+  .sub { color:var(--muted); margin:0 0 20px; }
+  nav a { color:var(--blue); margin-right:14px; text-decoration:none; font-size:14px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin:12px 0 20px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .card h3 { margin:0 0 6px; font-size:12px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); font-weight:600; }
+  .big { font-size:34px; font-weight:700; }
+  .card p { margin:4px 0 0; color:var(--muted); font-size:13px; }
+  .green { color:var(--green); } .amber { color:var(--amber); } .red { color:var(--red); }
+  h2 { font-size:18px; margin:28px 0 8px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:7px 6px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  th { color:var(--muted); font-weight:600; white-space:nowrap; }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  td.day { white-space:nowrap; }
+  td.mono { font-family:ui-monospace,Consolas,monospace; font-size:12px; }
+  .bars { display:flex; align-items:flex-end; gap:2px; height:110px; margin:8px 0 4px; }
+  .bars div { flex:1; background:var(--blue); border-radius:2px 2px 0 0; min-height:1px; }
+  .axis { display:flex; justify-content:space-between; color:var(--muted); font-size:11px; }
+  .note { color:var(--muted); font-size:13px; }
+  ul.note { padding-left:18px; }
+  a { color:var(--blue); }
+  .wrap { overflow-x:auto; }
+  input { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:9px 11px; font:13px ui-monospace,Consolas,monospace; width:100%; }
+  pre { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; overflow-x:auto; font-size:12px; white-space:pre-wrap; word-break:break-all; }
+  .error { background:#3d1418; border:1px solid #7a1f27; border-radius:10px; padding:14px 16px; margin:16px 0; }
+  @media (max-width:560px) { .big { font-size:28px; } h1 { font-size:23px; } }
+</style>
+</head>
+<body>
+<main>
+  <nav><a href="https://github.com/rizkyrakhman23/leash">Source on GitHub</a><a href="../observatory/">Observatory</a><a href="https://github.com/rizkyrakhman23/leash/blob/main/docs/MAINNET_REPORT.md">Method and limits</a><a href="latest.json">Data (JSON)</a></nav>
+  <h1>Who comes back to x402 sellers on Stellar mainnet</h1>
+  <p class="sub" id="sub">Loading...</p>
+
+  <div class="grid" id="cards"></div>
+
+  <h2>Settlements per day</h2>
+  <div id="daily"></div>
+
+  <h2>Sellers</h2>
+  <p class="note">"Independent" merges payers that were first funded by the same account and drops payers that are the seller or were funded by the seller. "Returned" means paid at least twice, on at least two UTC days.</p>
+  <div class="wrap"><table id="sellers"></table></div>
+
+  <h2>Put your own number in your README</h2>
+  <p class="note">Every seller in the table has a badge that is recomputed every day from chain data. Paste your seller address to get the snippet.</p>
+  <input id="addr" placeholder="G... seller address" spellcheck="false">
+  <div id="snippet"></div>
+
+  <h2>How the numbers move</h2>
+  <p class="note">One snapshot per day the report runs.</p>
+  <div class="wrap"><table id="history"></table></div>
+
+  <h2>What this does and does not show</h2>
+  <ul class="note">
+    <li>Source: every fee-bump transaction whose fee was paid by the <b>Built on Stellar (OpenZeppelin Channels)</b> facilitator on mainnet, read from public Horizon. A settlement counts when it is one successful contract call moving one amount of Circle USDC from a payer to a different address.</li>
+    <li>Other facilitators, and payments made without a facilitator, are not included. This is not all of x402 on Stellar.</li>
+    <li>"Self-generated" signals (payer is the seller, payer funded by the seller, shared funder) are heuristics. They suggest, they do not prove. A seller testing its own API looks the same.</li>
+    <li>Funders are looked up for the 30 biggest payers of each seller. Amounts are tiny, and many payers are likely developers testing endpoints.</li>
+    <li>Built by Leash. Code and full method: <a href="https://github.com/rizkyrakhman23/leash">github.com/rizkyrakhman23/leash</a>.</li>
+  </ul>
+</main>
+<script>
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const short = (a) => a.slice(0, 6) + "..." + a.slice(-4);
+const usd = (n) => "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const int = (n) => n.toLocaleString("en-US");
+const base = new URL(".", location.href).href;
+
+function card(title, big, text, cls = "") {
+  return `<div class="card"><h3>${esc(title)}</h3><div class="big ${cls}">${big}</div><p>${text}</p></div>`;
+}
+
+function render(data, history) {
+  const t = data.totals;
+  const when = new Date(data.generatedAt);
+  document.getElementById("sub").innerHTML =
+    `Every x402 settlement of the Built on Stellar facilitator, ${esc(t.firstDay)} to ${esc(t.lastDay)}, re-scored with the Leash Observatory. ` +
+    `Updated ${esc(when.toISOString().slice(0, 16).replace("T", " "))} UTC from ${int(data.source.transactionsRead)} facilitator transactions.`;
+  const b = t.sellersByIndependentEntities;
+  const single = b.none + b.one;
+  document.getElementById("cards").innerHTML = [
+    card("Settlements", int(t.payments), `${usd(t.volumeUsd)} in USDC to ${int(t.sellers)} sellers from ${int(t.payingAddresses)} paying addresses.`),
+    card("Sellers with at most one independent buyer", `${single} <span class="note">of ${t.sellers}</span>`, `${b.one} have exactly one, ${b.none} have none once seller-linked payers are removed.`, "amber"),
+    card("Sellers with several buyers who keep one", `${t.ofThoseWithAReturningBuyer} <span class="note">of ${t.sellersWithSeveralIndependentBuyers}</span>`, `Sellers with two or more independent buyers, where at least one came back on another day.`, "green"),
+    card("Payments that look self-generated", `${t.paymentsFromHighRiskPct}%`, `${int(t.paymentsFromHighRiskPayers)} of ${int(t.payments)} come from the seller itself or accounts it funded.`, "red"),
+  ].join("");
+
+  const days = data.daily.slice(-90);
+  const max = Math.max(1, ...days.map((d) => d.payments));
+  document.getElementById("daily").innerHTML =
+    `<div class="bars">${days.map((d) => `<div title="${esc(d.day)}: ${d.payments} settlements, ${d.sellers} sellers, ${d.payers} payers" style="height:${(100 * d.payments) / max}%"></div>`).join("")}</div>` +
+    `<div class="axis"><span>${esc(days[0]?.day ?? "")}</span><span>busiest day: ${int(max)} settlements</span><span>${esc(days[days.length - 1]?.day ?? "")}</span></div>` +
+    `<p class="note">Last ${days.length} days with at least one settlement. Hover a bar for the day.</p>`;
+
+  const rows = data.sellers.map((s) => `<tr>
+    <td class="mono"><a href="https://stellar.expert/explorer/public/account/${esc(s.seller)}" title="${esc(s.seller)}">${esc(short(s.seller))}</a></td>
+    <td class="num">${int(s.payments)}</td><td class="num">${usd(s.revenueUsd)}</td><td class="num">${s.payingAddresses}</td>
+    <td class="num">${s.independentEntities}</td><td class="num">${s.independentRepeat}</td>
+    <td class="num ${s.paymentsFromHighRisk ? "red" : ""}">${s.payments ? Math.round((100 * s.paymentsFromHighRisk) / s.payments) : 0}%</td>
+    <td class="num">${s.topPayerSharePct}%</td><td class="day">${esc(s.lastDay)}</td>
+    <td><img alt="badge" loading="lazy" src="badge/${esc(s.seller)}.svg" height="20"></td></tr>`);
+  document.getElementById("sellers").innerHTML =
+    `<tr><th>Seller</th><th class="num">Settlements</th><th class="num">USDC</th><th class="num">Payers</th><th class="num">Independent</th><th class="num">Returned</th><th class="num">Self-made</th><th class="num">Top payer</th><th>Last day</th><th>Badge</th></tr>` + rows.join("");
+
+  document.getElementById("history").innerHTML =
+    `<tr><th>Snapshot</th><th class="num">Settlements</th><th class="num">Sellers</th><th class="num">At most one independent buyer</th><th class="num">Keep a returning buyer</th><th class="num">Self-generated</th></tr>` +
+    history.slice().reverse().map((h) => `<tr><td>${esc(h.day)}</td><td class="num">${int(h.totals.payments)}</td><td class="num">${h.totals.sellers}</td>
+      <td class="num">${h.totals.sellersByIndependentEntities.none + h.totals.sellersByIndependentEntities.one}</td>
+      <td class="num">${h.totals.ofThoseWithAReturningBuyer} of ${h.totals.sellersWithSeveralIndependentBuyers}</td><td class="num">${h.totals.paymentsFromHighRiskPct}%</td></tr>`).join("");
+
+  const known = new Set(data.sellers.map((s) => s.seller));
+  const input = document.getElementById("addr");
+  const out = document.getElementById("snippet");
+  input.addEventListener("input", () => {
+    const a = input.value.trim();
+    if (!a) { out.innerHTML = ""; return; }
+    if (!/^G[A-Z2-7]{55}$/.test(a)) { out.innerHTML = `<p class="note">That is not a Stellar address.</p>`; return; }
+    if (!known.has(a)) { out.innerHTML = `<p class="note">No settlement to this address through the Built on Stellar facilitator yet. Try it in the <a href="../observatory/">Observatory</a>, which reads any address.</p>`; return; }
+    const md = `[![x402 repeat buyers](${base}badge/${a}.svg)](${base})`;
+    out.innerHTML = `<p><img alt="badge" src="badge/${esc(a)}.svg" height="20"></p><pre>${esc(md)}</pre>`;
+  });
+}
+
+Promise.all([fetch("latest.json").then((r) => r.json()), fetch("history.json").then((r) => r.json())])
+  .then(([d, h]) => render(d, h))
+  .catch((e) => {
+    document.getElementById("sub").outerHTML = `<div class="error">Could not load the report data: ${esc(e.message)}</div>`;
+  });
+</script>
+</body>
+</html>

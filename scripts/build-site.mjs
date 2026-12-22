@@ -37,7 +37,7 @@ let html = readFileSync(join(root, "dashboard", "observatory.html"), "utf8");
 html = html
   .replace(
     /<nav>.*?<\/nav>/s,
-    '<nav><a href="https://github.com/rizkyrakhman23/leash">Source on GitHub</a><a href="https://github.com/rizkyrakhman23/leash#observatory">How it works</a><a href="https://github.com/rizkyrakhman23/leash/blob/main/docs/MAINNET_REPORT.md">Mainnet report</a></nav>',
+    '<nav><a href="https://github.com/rizkyrakhman23/leash">Source on GitHub</a><a href="https://github.com/rizkyrakhman23/leash#observatory">How it works</a><a href="../live/">Live mainnet report</a></nav>',
   )
   .replace(
     "Reads the public Horizon API. Takes a few seconds.",

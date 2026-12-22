@@ -7,7 +7,7 @@
 ## For judges: two minutes
 
 1. **Open the live Observatory** (nothing to install): https://rizkyrakhman23.github.io/leash/observatory/ . Press an example button, it reads public Stellar mainnet data in your browser.
-2. **Read the finding made with it**: [docs/MAINNET_REPORT.md](docs/MAINNET_REPORT.md), 45 mainnet x402 sellers, including the correction we made to our own first run.
+2. **See the finding made with it, updated daily**: https://rizkyrakhman23.github.io/leash/live/ . Every x402 settlement of the Built on Stellar facilitator on mainnet (4,416), re-scored for independent repeat buyers, cross-checked hash by hash against another public count. Method, limits and our own corrections: [docs/MAINNET_REPORT.md](docs/MAINNET_REPORT.md).
 3. **Run it yourself, no keys needed**: `npm install && npm test && npx tsc --noEmit` (81 tests), then `npm run demo:seed && npm run demo:dashboard` and open http://localhost:4021/leash (simulated data, labelled as such). Checked from a fresh clone on 22 Dec 2026.
 
 On-chain proof: the Soroban allowance vault is deployed on testnet (contract `CCZHB7GT7FCVS7EX2IHLW5WVCJMZND6A3C4KOENGIPYQZOAV5K5CLDB2`, see [contracts/allowance-vault](contracts/allowance-vault/README.md)); the demo video is https://youtu.be/6ol0CFbWvDg .
@@ -22,7 +22,7 @@ x402 lets an agent pay for an HTTP API per request. It works, and it leaves thre
 
 **Live Observatory (no install, runs in your browser, reads public Horizon, mainnet and testnet): https://rizkyrakhman23.github.io/leash/observatory/**
 
-**First finding with it: [How much of x402 usage on Stellar mainnet comes back?](docs/MAINNET_REPORT.md)** 45 mainnet sellers, 3,438 facilitator-verified payments: 20 sellers have a single independent buyer, about 39% of payments come from the seller itself or accounts it funded, and where there are several buyers many do return. With the method, the limits and a correction we had to make along the way.
+**First finding with it: [How much of x402 usage on Stellar mainnet comes back?](docs/MAINNET_REPORT.md)** ([live page](https://rizkyrakhman23.github.io/leash/live/), updated every day by GitHub Actions). Every settlement of the Built on Stellar facilitator, 4,416 payments to 45 sellers: 29 sellers have at most one independent buyer, 39% of payments come from the seller itself or accounts it funded, and where a seller has several independent buyers, 12 of 16 keep at least one that returns. Every seller also gets a README badge with its own number.
 
 There is also an **MCP server**, so Claude, Cursor or any MCP agent can pay Stellar APIs under a Leash policy and check a seller before paying it.
 
