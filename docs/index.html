@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leash: spend limits and honest usage data for AI agents paying x402 on Stellar</title>
+<meta name="description" content="Leash sits between an AI agent and x402 payments on Stellar: a policy checks every payment, a Soroban vault holds the money and caps every draw, and public chain data shows which buyers really come back.">
+<meta property="og:title" content="Leash: let your agent pay for APIs, keep the limit on chain">
+<meta property="og:description" content="Spend limits enforced by a Soroban contract, payments to APIs other teams run, and a daily mainnet report of who really pays x402 sellers on Stellar.">
+<meta property="og:image" content="https://rizkyrakhman23.github.io/leash/assets/leash-logo-256.png">
+<link rel="icon" href="assets/favicon-64.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --desk: #e6eaf0;
+    --paper: #fdfdfb;
+    --ink: #17183d;
+    --ink-soft: #4d5470;
+    --rule: #c7cedb;
+    --stamp-blue: #3438b0;
+    --stamp-red: #b3302a;
+    --link: #2f34a8;
+    --sans: "Schibsted Grotesk", "Segoe UI", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--desk); color: var(--ink); font: 400 17px/1.6 var(--sans); }
+  a { color: var(--link); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  a:hover { text-decoration-thickness: 2px; }
+  :focus-visible { outline: 3px solid var(--stamp-blue); outline-offset: 3px; border-radius: 3px; }
+  code { font: 500 .86em var(--mono); background: #d9dee8; padding: .08em .35em; border-radius: 4px; }
+
+  .page { max-width: 1140px; margin: 0 auto; padding: 0 28px; }
+
+  /* Top bar */
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 22px 0; }
+  .brand { display: flex; align-items: center; gap: 12px; color: var(--ink); text-decoration: none; font-weight: 800; font-size: 21px; letter-spacing: -.01em; }
+  .brand img { width: 38px; height: 38px; border-radius: 9px; }
+  .top nav { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 15px; }
+  .top nav a { color: var(--ink); text-decoration: none; }
+  .top nav a:hover { text-decoration: underline; }
+
+  /* Hero */
+  .hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 56px; align-items: center; padding: 44px 0 72px; }
+  h1 { font-weight: 800; font-size: clamp(38px, 5.4vw, 64px); line-height: 1.02; letter-spacing: -.03em; margin: 0 0 24px; max-width: 13ch; }
+  .lead { font-size: 20px; line-height: 1.55; color: var(--ink-soft); margin: 0 0 32px; max-width: 34em; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 22px; }
+  .btn { display: inline-block; padding: 13px 20px; border-radius: 8px; font-weight: 700; font-size: 16px; text-decoration: none; border: 2px solid var(--ink); }
+  .btn.primary { background: var(--ink); color: var(--paper); }
+  .btn.primary:hover { background: #26286a; border-color: #26286a; }
+  .btn.plain { color: var(--ink); }
+  .btn.plain:hover { background: #d9dee8; }
+  .fine { font-size: 15px; color: var(--ink-soft); margin: 0; max-width: 36em; }
+
+  /* The receipt: the one bold object on the page */
+  .receipt-wrap { justify-self: center; width: 100%; max-width: 452px; filter: drop-shadow(0 22px 26px rgba(23, 24, 61, .16)) drop-shadow(0 2px 3px rgba(23, 24, 61, .12)); transform: rotate(-1.4deg); }
+  .receipt {
+    background: var(--paper); padding: 34px 30px 36px; font: 400 13.5px/1.55 var(--mono); color: var(--ink);
+    --zig: 11px;
+    -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(2 * var(--zig)) 51% repeat-x,
+                  conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / calc(2 * var(--zig)) 51% repeat-x;
+            mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(2 * var(--zig)) 51% repeat-x,
+                  conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / calc(2 * var(--zig)) 51% repeat-x;
+  }
+  .receipt header { text-align: center; padding-bottom: 14px; border-bottom: 1.5px dashed var(--rule); margin-bottom: 6px; }
+  .receipt header strong { display: block; font-weight: 600; font-size: 15px; }
+  .receipt header span { display: block; color: var(--ink-soft); }
+  .receipt ol { list-style: none; margin: 0; padding: 0; }
+  .receipt li { padding: 12px 0; border-bottom: 1px dotted var(--rule); }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .what { font-weight: 500; }
+  .detail { color: var(--ink-soft); font-size: 12.5px; margin-top: 3px; }
+  .detail a { color: var(--ink-soft); }
+  .detail a:hover { color: var(--link); }
+  .stamp {
+    flex: none; display: inline-block; font: 700 12px/1 var(--sans); letter-spacing: .07em; text-transform: uppercase;
+    padding: 5px 8px 4px; border: 2px solid currentColor; border-radius: 4px; transform: rotate(-5deg); opacity: .92;
+  }
+  .stamp.paid { color: var(--stamp-blue); }
+  .stamp.refused { color: var(--stamp-red); }
+  .receipt footer { padding-top: 14px; text-align: center; color: var(--ink-soft); }
+  .receipt footer b { color: var(--ink); font-weight: 600; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* One sequence on load: each line prints, then its stamp lands. */
+    .receipt li { animation: print .45s ease-out var(--t) both; }
+    .receipt li .stamp { animation: thump .32s cubic-bezier(.2, 1.6, .4, 1) calc(var(--t) + .25s) both; }
+    .receipt li:nth-child(1) { --t: .25s; } .receipt li:nth-child(2) { --t: .55s; }
+    .receipt li:nth-child(3) { --t: .85s; } .receipt li:nth-child(4) { --t: 1.15s; }
+    .receipt li:nth-child(5) { --t: 1.45s; } .receipt li:nth-child(6) { --t: 1.75s; }
+    .receipt footer { animation: print .45s ease-out 2.2s both; }
+  }
+  @keyframes print { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+  @keyframes thump { 0% { opacity: 0; transform: rotate(-5deg) scale(1.9); } 100% { opacity: .92; transform: rotate(-5deg) scale(1); } }
+
+  /* Sections */
+  section { padding: 64px 0; border-top: 1.5px solid var(--rule); }
+  h2 { font-weight: 800; font-size: clamp(28px, 3.4vw, 38px); line-height: 1.12; letter-spacing: -.02em; margin: 0 0 12px; }
+  .intro { color: var(--ink-soft); margin: 0 0 36px; max-width: 40em; font-size: 18px; }
+
+  .claims { display: grid; gap: 0; }
+  .claim { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 40px; padding: 30px 0; border-top: 1px solid var(--rule); }
+  .claim:first-child { border-top: 0; padding-top: 4px; }
+  .claim h3 { margin: 0; font-weight: 700; font-size: 24px; line-height: 1.22; letter-spacing: -.01em; max-width: 16em; }
+  .claim p { margin: 0 0 14px; max-width: 38em; }
+  .proof { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0; padding: 0; list-style: none; font-size: 15px; }
+  .proof a { font-weight: 500; }
+  .num { font-weight: 700; }
+  .stale { color: var(--ink-soft); font-size: 15px; }
+
+  .also { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; margin: 0; padding: 0; list-style: none; }
+  .also h3 { margin: 0 0 6px; font-size: 19px; font-weight: 700; }
+  .also p { margin: 0; color: var(--ink-soft); font-size: 16px; }
+
+  .steps { counter-reset: step; list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; max-width: 46em; }
+  .steps li { counter-increment: step; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; align-items: baseline; }
+  .steps li::before { content: counter(step); font: 800 26px/1 var(--sans); color: var(--stamp-blue); }
+
+  .limits { margin: 0; padding-left: 20px; max-width: 46em; color: var(--ink-soft); }
+  .limits li { margin: 0 0 8px; }
+
+  .foot { padding: 34px 0 52px; border-top: 1.5px solid var(--rule); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 28px; font-size: 15px; color: var(--ink-soft); }
+  .foot nav { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+
+  @media (max-width: 920px) {
+    .hero { grid-template-columns: 1fr; gap: 44px; padding-top: 24px; }
+    .receipt-wrap { transform: rotate(-.8deg); }
+    .claim { grid-template-columns: 1fr; gap: 12px; }
+    .also { grid-template-columns: 1fr; gap: 22px; }
+  }
+  @media (max-width: 520px) {
+    .page { padding: 0 18px; }
+    body { font-size: 16px; }
+    .lead { font-size: 18px; }
+    .top { flex-direction: column; align-items: flex-start; gap: 12px; }
+    .receipt { padding: 30px 18px 32px; font-size: 12.5px; }
+    .claim h3 { font-size: 21px; }
+    section { padding: 48px 0; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <a class="brand" href="./"><img src="assets/leash-logo-256.png" alt="" width="38" height="38">Leash</a>
+    <nav aria-label="Main">
+      <a href="live/">Live mainnet report</a>
+      <a href="observatory/">Observatory</a>
+      <a href="https://youtu.be/6ol0CFbWvDg">Demo video</a>
+      <a href="https://github.com/rizkyrakhman23/leash">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div>
+        <h1>Let your agent pay for APIs. Keep the limit on chain.</h1>
+        <p class="lead">Leash sits between an AI agent and x402 payments on Stellar. A policy checks every payment before it is signed, a Soroban vault holds the money and caps every draw, and public chain data shows which buyers really come back.</p>
+        <div class="actions">
+          <a class="btn primary" href="https://youtu.be/6ol0CFbWvDg">Watch the demo video</a>
+          <a class="btn plain" href="https://github.com/rizkyrakhman23/leash">Read the code on GitHub</a>
+        </div>
+        <p class="fine">Open source under MIT. Every claim on this page links to a Stellar transaction, a public data file or code you can run.</p>
+      </div>
+
+      <div class="receipt-wrap">
+        <article class="receipt" aria-label="A real run of an agent paying through the Leash vault on Stellar testnet">
+          <header>
+            <strong>Vault run, Stellar testnet</strong>
+            <span>22 Dec 2026. Agent capped at $0.10 a draw, $0.12 a day.</span>
+          </header>
+          <ol>
+            <li>
+              <div class="row"><span class="what">Buy $0.01</span><span class="stamp paid">Paid</span></div>
+              <div class="detail"><a href="https://stellar.expert/explorer/testnet/tx/4f40ddecef3df55f9f7c5a200792a3e75e4f89b59a6c3eab0313885ef99944c7">draw 4f40ddec</a>, <a href="https://stellar.expert/explorer/testnet/tx/e03b9e1f0079c56d263a04b0db3f5b7edbe35a070800e7382db6e2331e496300">payment e03b9e1f</a></div>
+            </li>
+            <li>
+              <div class="row"><span class="what">Buy $0.05</span><span class="stamp paid">Paid</span></div>
+              <div class="detail"><a href="https://stellar.expert/explorer/testnet/tx/468100d79dbfe4038943007afe0e4b03cda22a4b19e58578c758e27370dd93a8">draw 468100d7</a>, <a href="https://stellar.expert/explorer/testnet/tx/b44316b3ad8b624cf72ea7ceacf932b66247b0854eaf8b95bf3b93aad3b4e39d">payment b44316b3</a></div>
+            </li>
+            <li>
+              <div class="row"><span class="what">Buy $0.75</span><span class="stamp refused">Refused</span></div>
+              <div class="detail">The contract refused: above $0.10 a draw (error #5). Nothing moved.</div>
+            </li>
+            <li>
+              <div class="row"><span class="what">Buy $0.05</span><span class="stamp paid">Paid</span></div>
+              <div class="detail"><a href="https://stellar.expert/explorer/testnet/tx/1c89dc4680068dc586d3f0faed6b9e650926c281e13823c831a948c56570f4e8">draw 1c89dc46</a>, <a href="https://stellar.expert/explorer/testnet/tx/3a942da13699f4fadc5715175af1bfae907c630543edcca7fcac421fbce9a38d">payment 3a942da1</a></div>
+            </li>
+            <li>
+              <div class="row"><span class="what">Buy $0.05</span><span class="stamp refused">Refused</span></div>
+              <div class="detail">The contract refused: above $0.12 a day (error #6). Nothing moved.</div>
+            </li>
+            <li>
+              <div class="row"><span class="what">Same key, without Leash, $0.05</span><span class="stamp refused">Failed</span></div>
+              <div class="detail">The agent wallet holds 0 USDC, so there is nothing to spend.</div>
+            </li>
+          </ol>
+          <footer><b>Vault after the run: $1.89.</b> The off-chain policy was set loose on purpose, so every refusal here comes from the contract.</footer>
+        </article>
+      </div>
+    </div>
+
+    <section aria-labelledby="check">
+      <h2 id="check">What you can check yourself</h2>
+      <p class="intro">Each of these ran live on Stellar. The links go to the transactions, the data or the code behind it.</p>
+
+      <div class="claims">
+        <article class="claim">
+          <h3>A limit that a stolen key cannot break</h3>
+          <div>
+            <p>The agent's wallet holds no USDC. Each payment the policy allows is first drawn from a Soroban allowance vault, and the contract enforces the per-draw and daily caps itself. Code that skips Leash finds an empty wallet, as the last line of the receipt shows.</p>
+            <ul class="proof">
+              <li><a href="https://stellar.expert/explorer/testnet/contract/CBFPTQWVSATOCVCZHOSG3LBUKX6PPKU4SHUBLX4EGCDU77LSKG4LP5SD">The vault contract</a></li>
+              <li><a href="https://github.com/rizkyrakhman23/leash/tree/main/contracts/allowance-vault">Contract source and its 12 tests</a></li>
+              <li><a href="https://github.com/rizkyrakhman23/leash#on-chain-spend-limits-even-a-stolen-key-cannot-overspend">The full run</a></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="claim">
+          <h3>It pays APIs that other teams run</h3>
+          <div>
+            <p>A second agent on the same vault paid Encore402, a testnet API that another team hosts, twice at $0.01. Each payment was read back from the chain: payer, payee, exact amount and who paid the fee. A third call past its $0.02 daily cap was refused by the contract.</p>
+            <ul class="proof">
+              <li><a href="https://stellar.expert/explorer/testnet/tx/7be675d00606d8907d4a8a58836179638d18d163e61eb47d5f6c2a7ac7ed8d22">First payment</a></li>
+              <li><a href="https://stellar.expert/explorer/testnet/tx/9d1ab0bb93371652e1de891c87cd76b8ab6590d940411ab10f1ed3d731c15027">Second payment</a></li>
+              <li><a href="https://github.com/rizkyrakhman23/leash#paying-apis-that-other-teams-run">What the run taught us</a></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="claim">
+          <h3>Who really pays x402 sellers on Stellar mainnet</h3>
+          <div>
+            <p id="mainnet">Every x402 settlement of the Built on Stellar facilitator, read straight from the chain and recomputed every day. Of <span class="num" data-k="sellers">45</span> sellers, <span class="num" data-k="fewBuyers">29</span> have at most one independent buyer, and <span class="num" data-k="selfPct">39%</span> of all <span class="num" data-k="payments">4,419</span> payments came from the seller itself or wallets it funded. Where a seller has several independent buyers, <span class="num" data-k="returned">12 of 16</span> keep at least one that comes back on another day.</p>
+            <p class="stale" id="asof">Numbers as of 22 Dec 2026.</p>
+            <ul class="proof">
+              <li><a href="live/">The live report</a></li>
+              <li><a href="observatory/">Check any seller in the Observatory</a></li>
+              <li><a href="https://github.com/rizkyrakhman23/leash/blob/main/docs/MAINNET_REPORT.md">Method and limits</a></li>
+              <li><a href="live/latest.json">The data</a></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="claim">
+          <h3>It keeps settling when the public facilitator refuses</h3>
+          <div>
+            <p>On 22 Dec 2026 the fee of a standard x402 payment on testnet rose from 16,810 to 102,633 stroops while its size stayed the same, and the x402.org facilitator's 50,000-stroop ceiling refused every one. The Leash demo now runs the official facilitator itself, with a ceiling you set.</p>
+            <ul class="proof">
+              <li><a href="https://stellar.expert/explorer/testnet/tx/d08f9a6ee4793ccb992dd5248bc5819aac2a157dae162edba04deda022ec0b03">A payment settled at 93,339 stroops</a></li>
+              <li><a href="https://github.com/rizkyrakhman23/leash#paying-apis-that-other-teams-run">How we measured it</a></li>
+            </ul>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="also">
+      <h2 id="also">Also in the repository</h2>
+      <p class="intro">The pieces an agent builder needs before an agent holds money.</p>
+      <ul class="also">
+        <li>
+          <h3>A policy engine</h3>
+          <p>Kill switch, host and payee allow-lists, per-payment and rolling-window caps, rate limit, lifetime budget, approval threshold and an audit log that fails closed.</p>
+        </li>
+        <li>
+          <h3>A solvency rule</h3>
+          <p>An agent may only spend what it has earned plus a small float. Orbit Analyst, an agent that sells reports and buys its own inputs, runs on it with a public profit and loss.</p>
+        </li>
+        <li>
+          <h3>An MCP server</h3>
+          <p>Claude, Cursor or any MCP agent can pay Stellar APIs under a Leash policy and check a seller before paying it.</p>
+        </li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="try">
+      <h2 id="try">Check it in two minutes</h2>
+      <ol class="steps">
+        <li><div>Open the <a href="live/">live mainnet report</a>. Nothing to install: it shows every settlement and each seller's independent repeat buyers.</div></li>
+        <li><div>Paste any seller's payee address into the <a href="observatory/">Observatory</a>. It reads public Horizon data in your browser, mainnet or testnet.</div></li>
+        <li><div>Clone the repository and run <code>npm install &amp;&amp; npm test</code> (104 tests), then <code>npm run demo:seed &amp;&amp; npm run demo:dashboard</code> for the seller dashboard with labelled simulated history.</div></li>
+      </ol>
+    </section>
+
+    <section aria-labelledby="limits">
+      <h2 id="limits">What we do not claim</h2>
+      <ul class="limits">
+        <li>The code is not audited.</li>
+        <li>Payments run on testnet. The mainnet report only reads public mainnet data.</li>
+        <li>Our own demo customers share one funder, so the Observatory counts them as one operator, and so do we.</li>
+        <li>The vault guarantee holds only while the vault is the agent wallet's only source of USDC.</li>
+        <li>Signals such as "funded by the seller" are heuristics. They suggest, they do not prove.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>Leash, built for Stellar Hacks: Full Orbit. MIT licensed.</span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/rizkyrakhman23/leash">GitHub</a>
+      <a href="https://dorahacks.io/build/55933">DoraHacks</a>
+      <a href="https://youtu.be/6ol0CFbWvDg">Demo video</a>
+    </nav>
+  </footer>
+</div>
+
+<script>
+  // The mainnet numbers come from the same file the live report uses, rebuilt every day.
+  fetch("live/latest.json", { cache: "no-cache" })
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+    .then((d) => {
+      const t = d.totals;
+      const s = t.sellersByIndependentEntities;
+      const fmt = (n) => n.toLocaleString("en-US");
+      const set = {
+        sellers: fmt(t.sellers),
+        fewBuyers: fmt(s.none + s.one),
+        selfPct: t.paymentsFromHighRiskPct + "%",
+        payments: fmt(t.payments),
+        returned: t.ofThoseWithAReturningBuyer + " of " + t.sellersWithSeveralIndependentBuyers,
+      };
+      for (const el of document.querySelectorAll("[data-k]")) el.textContent = set[el.dataset.k];
+      const when = new Date(d.generatedAt);
+      document.getElementById("asof").textContent =
+        "Numbers from the run of " + when.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC.";
+    })
+    .catch(() => { /* Keep the numbers written in the page, with their date. */ });
+</script>
+</body>
+</html>

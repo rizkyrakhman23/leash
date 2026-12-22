@@ -2,6 +2,8 @@
 
 **The trust layer for AI agents that pay x402 APIs in USDC on Stellar.**
 
+Website: https://rizkyrakhman23.github.io/leash/ (one page, every claim linked to a transaction, data file or code).
+
 [![CI](https://github.com/rizkyrakhman23/leash/actions/workflows/ci.yml/badge.svg)](https://github.com/rizkyrakhman23/leash/actions/workflows/ci.yml)
 
 ## For judges: two minutes
