@@ -4,7 +4,8 @@ import { ExactStellarScheme } from "@x402/stellar/exact/server";
 import type { RequestHandler } from "express";
 
 export interface RouteSpec {
-  price: string;
+  /** "$0.05" for USDC, or an exact amount of any token contract: { amount: "500000", asset: "C..." }. */
+  price: string | { amount: string; asset: string };
   description: string;
 }
 
@@ -67,7 +68,7 @@ export function buildSellerMiddleware(args: {
   const routeConfig: Record<
     string,
     {
-      accepts: { scheme: string; price: string; network: Caip2; payTo: string };
+      accepts: { scheme: string; price: RouteSpec["price"]; network: Caip2; payTo: string };
       description: string;
     }
   > = {};

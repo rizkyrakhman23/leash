@@ -7,9 +7,15 @@ const ATOMIC_PER_USD = 10 ** USDC_DECIMALS;
  * Returns null for any asset that is not a known USDC SAC address, and for
  * atomic strings that are not non-negative integers. Callers deny those
  * payments with ASSET_NOT_PRICED instead of guessing a price.
+ * `extraUsdAssets` are token contracts the caller declares to be worth $1 a
+ * unit with 7 decimals, like USDC (a test token standing in for it).
  */
-export function atomicToUsd(atomic: string, asset: string): number | null {
-  if (asset !== USDC_TESTNET_SAC && asset !== USDC_PUBNET_SAC) {
+export function atomicToUsd(
+  atomic: string,
+  asset: string,
+  extraUsdAssets: readonly string[] = [],
+): number | null {
+  if (asset !== USDC_TESTNET_SAC && asset !== USDC_PUBNET_SAC && !extraUsdAssets.includes(asset)) {
     return null;
   }
   if (!/^\d+$/.test(atomic)) {

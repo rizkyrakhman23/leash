@@ -283,7 +283,7 @@
       <ol class="steps">
         <li><div>Open the <a href="live/">live mainnet report</a>. Nothing to install: it shows every settlement and each seller's independent repeat buyers.</div></li>
         <li><div>Paste any seller's payee address into the <a href="observatory/">Observatory</a>. It reads public Horizon data in your browser, mainnet or testnet.</div></li>
-        <li><div>Clone the repository and run <code>npm install &amp;&amp; npm test</code> (125 tests), then <code>npm run demo:seed &amp;&amp; npm run demo:dashboard</code> for the seller dashboard with labelled simulated history.</div></li>
+        <li><div>Clone the repository and run <code>npm install &amp;&amp; npm run demo:vault</code>. In about two minutes on testnet, with no keys and no faucet, it deploys a vault, buys from a local x402 seller through Leash, and shows the contract refusing what is over the cap, even a draw sent straight to the network with the agent's own key. <code>npm test</code> runs 131 tests.</div></li>
       </ol>
     </section>
 

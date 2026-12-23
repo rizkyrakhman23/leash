@@ -18,6 +18,12 @@ describe("atomicToUsd", () => {
     expect(atomicToUsd("10000", "CUNKNOWNASSET")).toBeNull();
   });
 
+  it("prices an extra asset the caller lists, with the same 7 decimals", () => {
+    expect(atomicToUsd("500000", "CDEMOTOKEN", ["CDEMOTOKEN"])).toBe(0.05);
+    expect(atomicToUsd("500000", "CDEMOTOKEN", ["COTHERTOKEN"])).toBeNull();
+    expect(atomicToUsd("-1", "CDEMOTOKEN", ["CDEMOTOKEN"])).toBeNull();
+  });
+
   it("returns null for garbage atomic strings", () => {
     expect(atomicToUsd("not-a-number", USDC_TESTNET_SAC)).toBeNull();
     expect(atomicToUsd("1.5", USDC_TESTNET_SAC)).toBeNull();

@@ -1,39 +1,71 @@
 # Leash
 
-**The trust layer for AI agents that pay x402 APIs in USDC on Stellar.**
-
-Website: https://rizkyrakhman23.github.io/leash/ (one page, every claim linked to a transaction, data file or code).
+**Spend limits for an AI agent that pays x402 APIs on Stellar. A Soroban contract enforces the limit, so even a stolen agent key cannot overspend.**
 
 [![CI](https://github.com/rizkyrakhman23/leash/actions/workflows/ci.yml/badge.svg)](https://github.com/rizkyrakhman23/leash/actions/workflows/ci.yml)
 
-## For judges: two minutes
+Website: https://rizkyrakhman23.github.io/leash/ (every claim links to a transaction, a data file or code). Video, 2:34: https://youtu.be/yL9sKKCqm5o . For coding agents: [AGENTS.md](AGENTS.md).
 
-1. **Open the live Observatory** (nothing to install): https://rizkyrakhman23.github.io/leash/observatory/ . Press an example button, it reads public Stellar mainnet data in your browser.
-2. **See the finding made with it, updated daily**: https://rizkyrakhman23.github.io/leash/live/ . Every x402 settlement of the Built on Stellar facilitator on mainnet (4,416), re-scored for independent repeat buyers, cross-checked hash by hash against another public count. Method, limits and our own corrections: [docs/MAINNET_REPORT.md](docs/MAINNET_REPORT.md).
-3. **Run it yourself, no keys needed**: `npm install && npm test && npx tsc --noEmit` (125 tests), then `npm run demo:seed && npm run demo:dashboard` and open http://localhost:4021/leash (simulated data, labelled as such). Checked from a fresh clone on 23 Dec 2026.
+## Who it is for
 
-On-chain proof: spend limits are enforced by a Soroban contract on testnet, even against the agent's own key. See [On-chain spend limits](#on-chain-spend-limits-even-a-stolen-key-cannot-overspend) for the run and its transactions. The demo video is https://youtu.be/yL9sKKCqm5o .
+You are building an AI agent that pays for APIs per request with [x402](https://www.x402.org) on Stellar. To pay, the agent needs a key and money, and that key is a blank cheque. The x402 client checks each payment on its own (by default it refuses one above $1). Anything stricter lives in the agent's own process, which a leaked key or a bug walks straight past.
 
-x402 lets an agent pay for an HTTP API per request. It works, and it leaves three problems open. Leash closes them, and each one has a live, checkable proof.
+Leash gives that agent four things:
 
-| Problem | What Leash does | Proof you can open |
+1. **A limit it cannot break, even with a stolen key.** The agent wallet holds nothing. Before each payment Leash draws the exact amount from a Soroban allowance vault, and the contract enforces a per-draw maximum and a daily cap. [How it works](#on-chain-spend-limits-even-a-stolen-key-cannot-overspend).
+2. **A policy checked before any money moves**: per-payment and rolling caps, host and payee lists, a kill switch, a rate limit, a lifetime budget, an approval threshold, and a solvency rule (an agent may spend only what it has earned, plus a small float). Every decision goes to an audit ledger. [Policy](#the-policy-and-the-solvency-rule).
+3. **An honest ledger when a seller misbehaves.** A paid call that "failed" is refunded to the budget only after the chain shows the money did not move. [Details](#when-a-seller-says-a-paid-call-failed).
+4. **A look at the seller before paying.** The Observatory reads a seller's payments from the chain and says how many come from independent buyers who come back. [Observatory](#observatory).
+
+The same pieces are exposed as an [MCP server](#mcp-server), so Claude, Cursor or any MCP agent can pay under a policy and check a seller first.
+
+## How to run
+
+One command, about two minutes, on Stellar testnet. No keys, no `.env`, no faucet. Node 20 or newer.
+
+```bash
+npm install
+npm run demo:vault
+```
+
+Every account is new and funded by Friendbot. Testnet USDC needs a faucet you click by hand, so the run issues its own test dollar, DEMOUSD, and tells Leash to price it at $1 (`testnetUsdAssets`, honoured on testnet only). Then it deploys the allowance vault, lets the agent draw $0.10 at a time and $0.12 a day, deposits $2.00, starts a local x402 seller (the official `@x402/express` middleware, settled on testnet by a local facilitator) and buys through Leash. Leash's own policy is set loose, so every refusal comes from the contract. Each transaction is printed as a link.
+
+A run on 23 Dec 2026, 05:12 to 05:14 UTC, vault [`CBS5U7FSO2Y7BHXN4HREC6ZIMRCMGFOCYP5SA3FKW37WVRN7YRGR6GM5`](https://stellar.expert/explorer/testnet/contract/CBS5U7FSO2Y7BHXN4HREC6ZIMRCMGFOCYP5SA3FKW37WVRN7YRGR6GM5):
+
+| Step | Result | On chain |
 |---|---|---|
-| An agent key is a blank cheque | **Leash policy engine**: budgets, allow-lists, kill switch, audit log, and a new **solvency rule** (an agent may only spend what it has earned). **Backed on-chain** by a Soroban allowance vault: the agent wallet stays empty and every payment must be drawn from the vault, inside caps the contract enforces | `npm run demo:vault-pay`: two buys refused by the contract, then the same key fails to pay without Leash. `npm run demo:solvency` blocks an agent with `INSOLVENT` |
-| Nobody can show that an agent can run as a business | **Orbit Analyst**: a self-funding agent that sells reports and buys its own inputs, with a public profit and loss | `/orbit/`: every revenue and cost row links to a Stellar transaction |
-| "Repeat usage" is easy to fake and hard to measure | **Observatory**: paste any seller address, get repeat usage from public chain data, with self-funded and single-operator traffic called out | `/observatory/` |
+| Buy $0.01 | the vault pays the agent $0.01, the agent pays the seller | [draw](https://stellar.expert/explorer/testnet/tx/f5921769bd8ed1183164bca9e4400c82a0deeb465e1ec7eafaa3c58254933b05), [payment](https://stellar.expert/explorer/testnet/tx/8dfb282531fe4dd38dba3353b069d878cc4c374fe99c6c070831a7d402db521c) |
+| Buy $0.05 | paid the same way | [draw](https://stellar.expert/explorer/testnet/tx/884d9f46fd117821f5e2e0499c6fcb8a19ce20d8fb49895306d720ab00ffd009), [payment](https://stellar.expert/explorer/testnet/tx/6dad6c59b265fb517e38f43fd129c2c7bc3d3748c6f3c9f22a04a1b98ec6653b) |
+| Buy $0.75 | **refused by the contract**: above the per-draw maximum (error #5) | nothing moved |
+| Buy $0.05 | paid; the agent has drawn $0.11 today | [draw](https://stellar.expert/explorer/testnet/tx/3b0c65b06fc7df41b83b4e60adc5ac11a06adf775aa199596a261d98cdf57271), [payment](https://stellar.expert/explorer/testnet/tx/7b4fa75458560307ed49575401cdd6a58315b13dfd9fae920fcb2797967dc37d) |
+| Buy $0.05 | **refused by the contract**: over the $0.12 daily cap (error #6) | nothing moved |
+| Stolen key, no Leash: pay the seller directly | **refused**: the agent wallet holds nothing | nothing moved |
+| Stolen key, no Leash: draw the whole vault, $1.89, straight to the network | **failed inside ledger 6395839**: the contract refused it (error #5) | [failed transaction](https://stellar.expert/explorer/testnet/tx/d992b0c698b3557d0bb0c8a656c64447b00f2d78cfe153b7450b78a2436dee49) |
 
-**Live Observatory (no install, runs in your browser, reads public Horizon, mainnet and testnet): https://rizkyrakhman23.github.io/leash/observatory/**
+Read back from Horizon after the run: the vault holds $1.89, the agent wallet $0, and the seller received $0.11 in three payments, each from the agent. The thief's transaction asked for 18,900,000 units (1.89 DEMOUSD) and is recorded as failed.
 
-**First finding with it: [How much of x402 usage on Stellar mainnet comes back?](docs/MAINNET_REPORT.md)** ([live page](https://rizkyrakhman23.github.io/leash/live/), updated every day by GitHub Actions). Every settlement of the Built on Stellar facilitator, 4,416 payments to 45 sellers: 29 sellers have at most one independent buyer, 39% of payments come from the seller itself or accounts it funded, and where a seller has several independent buyers, 12 of 16 keep at least one that returns. Every seller also gets a README badge with its own number.
+Checks that need no network:
 
-There is also an **MCP server**, so Claude, Cursor or any MCP agent can pay Stellar APIs under a Leash policy and check a seller before paying it.
+```bash
+npm test          # 131 tests: policy, solvency, vault funding, chain check, analytics, parser, facilitator
+npx tsc --noEmit  # type check
+```
+
+Environment variables: none for the commands above. The full testnet stack ([Quickstart](#quickstart-testnet)) runs on keys that `npm run demo:setup` writes to `.env`; [.env.example](.env.example) lists every variable the code reads, without values.
+
+## For judges
+
+- **Run** `npm install && npm run demo:vault`, then `npm test` and `npx tsc --noEmit`. Checked from a fresh clone on 23 Dec 2026.
+- **Open without installing**: the [Observatory](https://rizkyrakhman23.github.io/leash/observatory/), which reads public Horizon in your browser, and the [live mainnet report](https://rizkyrakhman23.github.io/leash/live/), updated every day.
+- **Contract IDs and transactions** (testnet): the USDC allowance vault `CARTTX2PFE4GIX2DSFDKPZIF5QKEYU5E6VZOLMLX24US4GSYTKZYETB3` and [its run](#on-chain-spend-limits-even-a-stolen-key-cannot-overspend); the DEMOUSD vault and failed theft above; the Orbit Analyst account `GDP6PHYIQFIGG5NKIONS6CMAXGUHMPYFCQKEBS3YXGJM6ISGQAGN344O`; a payment recorded from the chain after the seller called it failed, [3cff3f4d](https://stellar.expert/explorer/testnet/tx/3cff3f4dfb043625234555465bebe17e9dd11266ba10c8557d112590b700079b); payments to APIs other teams run, [Encore402](https://stellar.expert/explorer/testnet/tx/9d1ab0bb93371652e1de891c87cd76b8ab6590d940411ab10f1ed3d731c15027) and [Pledge](https://stellar.expert/explorer/testnet/tx/8868e7aa6b84100d4651b07f022e54d15883ccaa6b418dd27cb349bef7968b04).
+- **What is not done** is listed in [What is verified, and what is not](#what-is-verified-and-what-is-not).
 
 ## On-chain spend limits: even a stolen key cannot overspend
 
-Most spend guards live in the agent's own process. If the key leaks, or the code is bypassed, the guard is gone. Leash can put the limit in a contract instead:
+Most spend guards live in the agent's own process. If the key leaks, or the code is bypassed, the guard is gone. Leash puts the limit in a contract instead:
 
-1. The agent wallet holds **no USDC**.
-2. When the policy allows a payment, Leash first **draws what the payment needs** from the allowance vault ([`contracts/allowance-vault`](contracts/allowance-vault/README.md)) into the agent wallet, then pays the x402 seller. If an earlier payment failed after its draw, that USDC is still in the wallet and is spent first, so only the shortfall is drawn and nothing strands.
+1. The agent wallet holds none of the payment token.
+2. When the policy allows a payment, Leash draws what the payment needs from the allowance vault ([`contracts/allowance-vault`](contracts/allowance-vault/README.md)) into the agent wallet, then pays the x402 seller. Money left by a payment that failed after its draw is spent first, so only the shortfall is drawn and nothing strands.
 3. The contract caps each draw and each UTC day per agent. If it refuses, nothing is paid (`VAULT_DENIED`, with the contract's reason).
 
 ```ts
@@ -41,7 +73,7 @@ createLeash({ agentId, secretKey, policy,
   vault: { asset: USDC_TESTNET_SAC, draw: (amount) => vaultDraw(vaultConfig, secretKey, amount) } });
 ```
 
-Run on Stellar testnet on 22 Dec 2026 at 19:20 UTC (`npm run demo:vault-pay`), vault `CARTTX2PFE4GIX2DSFDKPZIF5QKEYU5E6VZOLMLX24US4GSYTKZYETB3` holding $2.00 testnet USDC, agent capped at $0.10 per draw and $0.12 per day. The off-chain policy was set loose on purpose, so every refusal below comes from the contract:
+The same flow with real testnet USDC ran on 22 Dec 2026 at 19:20 UTC (`npm run demo:vault-pay`, after `npm run setup:vault` and a Circle faucet drop), vault `CARTTX2PFE4GIX2DSFDKPZIF5QKEYU5E6VZOLMLX24US4GSYTKZYETB3` holding $2.00, agent capped at $0.10 per draw and $0.12 per day:
 
 | Step | Result | Transactions |
 |---|---|---|
@@ -52,50 +84,32 @@ Run on Stellar testnet on 22 Dec 2026 at 19:20 UTC (`npm run demo:vault-pay`), v
 | Buy $0.05 | **refused by the contract**: above the daily cap (error #6) | none |
 | **Same key, without Leash**, pay $0.05 directly | **cannot pay**: the wallet holds 0 USDC | none |
 
-After the run the vault held $1.89 and the agent wallet 0 USDC. The MCP server does the same when `LEASH_VAULT_CONTRACT_ID` is set: through `leash_fetch` a $0.001 call was paid with its [vault draw](https://stellar.expert/explorer/testnet/tx/723ad44f1f8f7cf5482ff358fa0a47e996ce1305fe4f70f32b05e74c3c99324c) and [payment](https://stellar.expert/explorer/testnet/tx/dacfac852120916602b473859118278b119f18edeb1a9d81dafd13f1a6664aa6), and a $0.01 call was refused with the contract's daily-cap reason (`npx tsx scripts/mcp-smoke.mts <url>`). To set up your own vault on testnet: `npm run setup:vault`.
+After the run the vault held $1.89 and the agent wallet 0 USDC. The MCP server uses the vault too when `LEASH_VAULT_CONTRACT_ID` is set: through `leash_fetch` a $0.001 call was paid with its [vault draw](https://stellar.expert/explorer/testnet/tx/723ad44f1f8f7cf5482ff358fa0a47e996ce1305fe4f70f32b05e74c3c99324c) and [payment](https://stellar.expert/explorer/testnet/tx/dacfac852120916602b473859118278b119f18edeb1a9d81dafd13f1a6664aa6), and a $0.01 call was refused with the contract's daily-cap reason (`npx tsx scripts/mcp-smoke.mts <url>`).
 
-**One storage record per agent, not one per day.** This is the vault's second deployment. The first (`CBFPTQWVSATOCVCZHOSG3LBUKX6PPKU4SHUBLX4EGCDU77LSKG4LP5SD`, the same run at 11:18 UTC) kept each agent's daily total in a new storage entry per UTC day. A new Soroban entry pays rent up front for its whole lifetime (30 days here), so the first draw of each day paid it: 5.69 XLM of testnet rent at 11:18 UTC ([that draw](https://stellar.expert/explorer/testnet/tx/4f40ddecef3df55f9f7c5a200792a3e75e4f89b59a6c3eab0313885ef99944c7)). Testnet rent moves a lot: at 19:18 UTC the same day a comparable new entry cost 0.06 XLM ([set_agent](https://stellar.expert/explorer/testnet/tx/1295fff798cd751eec5fc1e7bdd9402872ae09f2147721ebb35916f0091d6cb4)). Either way the daily entry was not needed. The contract now keeps the day's total in the agent's own record, so a draw only rewrites an entry that already exists: each of the three draws above charged 0 rent (`rent_fee_charged` in its transaction metadata), and the test `a_new_day_adds_no_storage_entry` checks that a new UTC day adds no entry. Rent is still paid when the lifetime of an existing entry is topped up, which for the vault's own entries happens when fewer than about 15 days remain. The first vault's $1.867 went back to the treasury ([withdraw](https://stellar.expert/explorer/testnet/tx/76cb6e08b9e9d656206a7103960b90d658618a9eee111605a6cdbd29a880d7ef)) before the new vault was funded ([deposit](https://stellar.expert/explorer/testnet/tx/d0b547788b8bce85966db74d7b2513b9f7b50256799c3dd39298c48f5ce298f8)).
+The contract keeps each agent's daily total in the agent's own record, so a draw on a new UTC day adds no storage entry and pays no new rent (test `a_new_day_adds_no_storage_entry`; each draw in the run above charged 0 rent). Its first version opened a new entry per agent per day, and the first draw of a day paid 5.69 XLM of testnet rent, so it was replaced. That history and every deployment are in the [contract README](contracts/allowance-vault/README.md).
 
-### Paying APIs that other teams run
+## The policy and the solvency rule
 
-On 22 Dec 2026 we looked for x402 sellers on Stellar testnet that someone else runs. Coinbase's x402 Bazaar lists 2,192 Stellar resources, all on mainnet. From the testnet facilitators' own settlements since 15 Dec we matched sellers to public repositories and found two hosted services that answer with a testnet payment request: [Encore402](https://github.com/encore402/encore402) (`encore402.sieralabs.com`, $0.01 per call, settled by the Rail402 facilitator) and [Pledge](https://github.com/Prashant-thakur77/pledge) (`pledge.prashantthakur.dev`, $0.001 per check, settled by the x402.org facilitator).
+Leash checks every payment before the x402 client signs it, in this order: kill switch, network allow-list, a USD price for the asset, host deny- and allow-lists, payee deny- and allow-lists, per-payment maximum, a rate limit per minute, a lifetime budget, the solvency rule, rolling windows (per hour, day and so on), and an approval threshold. A refusal names its rule (`PER_PAYMENT_MAX`, `HOST_NOT_ALLOWED`, `INSOLVENT` and so on), and every decision is appended to the ledger. Field reference: [docs/POLICY.md](docs/POLICY.md).
 
-`npm run demo:third-party` pays them under a policy that allows only those two hosts and pins each seller's payee address, with a second agent capped at $0.02 a day. Each settlement is read back from Horizon and checked: payer, payee, exact amount, and which facilitator paid the fee.
+```ts
+policy: { version: 1, solvency: { seedFloatUsd: 0.05, maxSpendRatio: 0.5 } }
+```
 
-First run, 22 Dec 2026 around 12:16 UTC, on the first vault:
+Lifetime spend may never exceed `seedFloatUsd + maxSpendRatio x revenue`. A selling agent therefore cannot go bankrupt: if customers stop paying, it stops buying. `npm run demo:solvency` shows it on testnet: three purchases settle, the next two are blocked with `INSOLVENT` before any money moves.
 
-| Step | Result | Transactions |
-|---|---|---|
-| Encore402 `/api/fee-stats`, $0.01 | paid from USDC left by two earlier failed attempts, no new draw. Read back: payer is our agent, payee is Encore402, exactly 0.01 USDC, fee paid by Rail402 | [payment](https://stellar.expert/explorer/testnet/tx/7be675d00606d8907d4a8a58836179638d18d163e61eb47d5f6c2a7ac7ed8d22) |
-| Encore402 `/api/ledger-head`, $0.01 | vault draw of only the $0.009 shortfall, then paid. Same checks pass | [draw](https://stellar.expert/explorer/testnet/tx/a941d2745e2b2e979e7aa9408b82ec9271215546b7cd49548865a1b1dd8784bc), [payment](https://stellar.expert/explorer/testnet/tx/9d1ab0bb93371652e1de891c87cd76b8ab6590d940411ab10f1ed3d731c15027) |
-| Encore402, a call past the $0.02 daily cap | **refused by the contract** (error #6) | none |
-| Pledge `/v1/check/…`, $0.001 | **refused by the x402.org facilitator**, `fee_exceeds_maximum`; no money moved | none |
-
-Second run, 22 Dec 2026 at 19:24 UTC, on the current vault:
-
-| Step | Result | Transactions |
-|---|---|---|
-| Pledge `/v1/check/…`, $0.001 | vault draw, then **paid**: the fee was back under x402.org's ceiling (see below). Read back: payer is our agent, payee is Pledge, exactly 0.001 USDC, fee paid by x402.org | [draw](https://stellar.expert/explorer/testnet/tx/1238a786064186fb781f0fa438a6e0a91771e3ab46d3e6df1c9cb04b9655ede0), [payment](https://stellar.expert/explorer/testnet/tx/8868e7aa6b84100d4651b07f022e54d15883ccaa6b418dd27cb349bef7968b04) |
-| Encore402 `/api/fee-stats`, $0.01 | vault draw, then the payment **settled on chain**, but Encore402 answered `409 already_paid_use_recovery` ("Payment already settled. Use POST /api/recovery/challenge and POST /api/recovery/claim…"). Encore402's recovery protocol lets the payer claim the paid response with a signed challenge; Leash does not implement it yet, so this call was paid and the data did not arrive | [draw](https://stellar.expert/explorer/testnet/tx/99664a5b1fd6663af96724305a23a4101593b81377c400708f1a01be1d0f2f9c), [payment](https://stellar.expert/explorer/testnet/tx/ed985389d8cf284447fb00ab6285d877fd8b56d1e19aaa974feedd6e2af4085a) |
-| Encore402, two more calls | **refused by the contract**: past the $0.02 daily cap (error #6) | none |
-
-What the first attempt taught us, and what we changed:
-
-- **Leash stranded money on a failed payment.** The first run drew from the vault before paying, then both payments failed (see below), leaving $0.011 in the agent wallet and using up the day's cap. Leash now spends what the wallet already holds first and draws only the shortfall (`walletBalance` in `VaultFunding`); the two Encore402 rows of the first run are that fix working live. The on-chain limit is unchanged: the wallet is filled only by capped draws.
-- **Encore402 requires an `Idempotency-Key` header** on paid calls, its protection against paying twice on a retry. Leash passes request headers through, so the demo sends one.
-- **The x402.org testnet facilitator stopped settling standard payments, not only ours.** Its verify step refuses a payment when the simulated resource fee plus 100 stroops is above `maxTransactionFeeStroops`, 50,000 by default in `@x402/stellar`. On 22 Dec 2026 the resource fee of a standard x402 payment rose all day while its size stayed the same: 16,810 stroops at 07:00 UTC, 39,261 at 11:26 and 51,304 at 12:16 (as written in settled transactions), then 102,633 when simulated at 16:42. Our payments are built by the official `@x402/stellar` client and use the same resources as other teams' account-to-account payments settled that day (about 1.08 million instructions, 376 bytes read, 308 written), so the rise is the network's price, not our payload. At 16:42 UTC x402.org's `/verify` answered `simulation-derived fee 102733 stroops exceeds ceiling 50000 stroops` for a payment to Encore402, Rail402's `/verify` accepted the same payment, and x402.org's fee account had recorded no settlement since 11:22 UTC. The demo seller now runs its own facilitator by default (see Quickstart); our own `.env` points `FACILITATOR_URL` at Rail402. The 50,000 default is already discussed upstream for smart-account payers ([x402-foundation/x402#3515](https://github.com/x402-foundation/x402/issues/3515)); this day shows plain account payers can pass it too. By 19:20 UTC the same day the fee was back to 16,683 stroops (every payment in the vault run above), and x402.org settled our Pledge payment again ([8868e7aa](https://stellar.expert/explorer/testnet/tx/8868e7aa6b84100d4651b07f022e54d15883ccaa6b418dd27cb349bef7968b04)). We report it as measured on that day, not as a permanent property of either facilitator.
-- **Leash refunded a payment that had moved.** For Encore402's 409 Leash wrote `failed` and gave the $0.01 back to the off-chain budget, although Encore402 had settled it. Leash now asks the chain before it refunds a failed call; see [When a seller says a paid call failed](#when-a-seller-says-a-paid-call-failed).
+**Orbit Analyst** runs on this rule. Customers pay it $0.05 per report over x402; to build a report it pays an upstream seller about $0.012 over x402. Its `/orbit/` page shows revenue, cost, profit, margin, the wallet balance read from Horizon and the latest transactions with explorer links. If it cannot afford its inputs it answers HTTP 503 `out_of_working_capital` before quoting a price, so no customer is charged for a report it cannot build.
 
 ## When a seller says a paid call failed
 
-A paid call can fail after the agent has signed its payment. The seller may settle the payment and then answer with an error, as Encore402 did above, or keep the signed payment and answer 500. If the ledger refunds every failed call, it undercounts spend, and a budget read from that ledger lets the agent go past its limit.
+A paid call can fail after the agent has signed its payment. The seller may settle the payment and then answer with an error, as Encore402 did to us on 22 Dec, or keep the signed payment and answer 500. If the ledger refunds every failed call, it undercounts spend, and a budget read from that ledger lets the agent go past its limit.
 
 Leash refunds a failed call only when the chain shows the money did not move. An x402 payment on Stellar is a Soroban authorization the agent signs: move this amount of this token to this seller, usable until a given ledger. The facilitator copies it unchanged into the transaction it submits. So Leash reads Horizon:
 
 - If a successful transaction carries the agent's signed authorization, byte for byte, the call is recorded as **settled**, with that transaction's hash.
 - If the authorization has expired and no transaction carried it, the call is recorded as **failed** and refunded to the budget.
 
-Until one of the two is true, the payment counts as spent. The check runs in the background, so the caller gets the seller's answer at once; `await leash.flush()` waits for the outcomes. The real Encore402 settlement of 22 Dec is a test fixture: the transaction Rail402 submitted carries our agent's signed authorization byte for byte (`test/chain-check.test.ts`).
+Until then the payment counts as spent. The check runs in the background (`await leash.flush()` waits for it). Its test fixture is the real Encore402 settlement of 22 Dec, which carries our agent's signed authorization byte for byte (`test/chain-check.test.ts`).
 
 Run on Stellar testnet on 23 Dec 2026 at 04:06 UTC (`npm run demo:chain-check`), against a local seller that fails in both ways, 0.001 USDC per call:
 
@@ -105,55 +119,31 @@ Run on Stellar testnet on 23 Dec 2026 at 04:06 UTC (`npm run demo:chain-check`),
 | Leash now | settles, answers 409 | **settled**, with the hash the seller did not report | [3cff3f4d](https://stellar.expert/explorer/testnet/tx/3cff3f4dfb043625234555465bebe17e9dd11266ba10c8557d112590b700079b) |
 | Leash now | keeps the signed payment, answers 500 | **failed** 37 s after the call, once the authorization had expired unused (ledger 6395039) | none |
 
-Read back from Horizon apart from Leash, both settlements are 0.001 USDC from the agent to the seller, and the agent's balance fell by exactly 0.002 USDC.
+Horizon, read apart from Leash, shows both settlements as 0.001 USDC from the agent to the seller; the agent's balance fell by exactly 0.002. A refund waits until the authorization expires, at the seller's `maxTimeoutSeconds` (300 s by default in x402 servers). If Horizon cannot be read for 10 minutes, the payment stays counted as spent. `chainCheck: false` restores the old immediate refund.
 
-Proving that a payment did not happen takes until its authorization expires. That is the seller's `maxTimeoutSeconds`: 300 s by default in x402 servers, 30 s on the second route above. If Horizon cannot be read for 10 minutes, the payment stays counted as spent. `chainCheck: false` restores the old immediate refund.
+## Paying APIs that other teams run
 
+On 22 Dec 2026 Leash paid x402 APIs that other teams run on testnet (`npm run demo:third-party`), under a policy that allows only their hosts and pins each seller's payee: [Encore402](https://github.com/encore402/encore402) ($0.01 per call, settled by the Rail402 facilitator) and [Pledge](https://github.com/Prashant-thakur77/pledge) ($0.001, settled by x402.org), with a second agent capped by the vault at $0.02 a day. Each settlement was read back from Horizon: payer, payee, exact amount and which facilitator paid the fee. A call past the daily cap was refused by the contract.
 
-## Why this matters to Stellar
+The runs found three problems:
 
-The x402 SDK already caps one payment, but it is stateless and cannot hold a daily budget or a kill switch. Stellar Development Foundation says it cares about repeat usage, not volume alone, and volume is exactly what a seller can fake by paying itself. Leash gives agent builders the safety layer they need before they hold money, and gives the ecosystem an honest way to measure whether agents come back. Both are open source (MIT) and run on public data.
+- **Leash stranded money on a failed payment**: USDC drawn for a payment that then failed stayed in the wallet and used up the cap. Fixed: Leash spends what the wallet holds first and draws only the shortfall.
+- **Leash refunded a payment that had moved**: Encore402 settled one payment and then answered 409. Fixed by the chain check above.
+- **The x402.org testnet facilitator refused every standard payment for hours**, because the network's resource fee for a payment rose from 16,810 to 102,633 stroops in a day, above the 50,000-stroop default ceiling of `@x402/stellar`. Reported as measured; the demo seller now runs its own facilitator.
 
-## The solvency rule
-
-```ts
-policy: { version: 1, solvency: { seedFloatUsd: 0.05, maxSpendRatio: 0.5 } }
-```
-
-Lifetime spend may never exceed `seedFloatUsd + maxSpendRatio x revenue`. A selling agent therefore cannot go bankrupt: if customers stop paying, it stops buying. Orbit Analyst runs on this rule.
-
-## Orbit Analyst
-
-Customers pay the analyst $0.05 per report over x402. To build the report it pays an upstream data seller about $0.012 over x402. It also refreshes a price on a timer, like any business with overheads. On the `/orbit/` page you see revenue, cost, profit, margin, wallet balance read from Horizon, the solvency gauge, a payment-flow graph and the latest transactions with explorer links. If the analyst cannot afford its inputs it answers HTTP 503 `out_of_working_capital` before quoting a price, so a customer is never charged for a report it cannot build.
+Both run tables, every transaction and the fee measurements: [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).
 
 ## Observatory
 
-`GET /observatory/api/report?address=G...&network=testnet|pubnet`
+`GET /observatory/api/report?address=G...&network=testnet|pubnet`, or the [hosted page](https://rizkyrakhman23.github.io/leash/observatory/), which computes the same report in your browser from the public Horizon API.
 
-It reads the seller's operations from Horizon and recognises an x402 settlement by its shape: one contract call, one USDC transfer, fees paid by a third party. It then looks up who first funded the biggest payers and reports three repeat rates side by side:
+It reads a seller's operations from Horizon and recognises an x402 settlement by its shape: one contract call, one USDC transfer, fees paid by a third party. It looks up who first funded the biggest payers and reports three repeat rates side by side: **raw** (every paying address), **without high-risk payers** (payers funded by the seller, or the seller itself, removed) and **independent entities** (payers that share a funder merge into one). Signals are `SELF_PAYMENT`, `FUNDED_BY_SELLER`, `SAME_FUNDER_CLUSTER`, `CONCENTRATED_REVENUE` and `SINGLE_BURST`; they are heuristics, written as signals and never as accusations. Pointed at our own demo seller it says what is true: all three paying agents came back on other days, and all three share one funder, so one independent operator.
 
-- **Raw**: every paying address counts.
-- **Without high-risk payers**: removes payers funded by the seller or equal to it.
-- **Independent entities**: payers that share a funder (and a funder that also pays) merge into one entity.
-
-Signals are `SELF_PAYMENT`, `FUNDED_BY_SELLER`, `SAME_FUNDER_CLUSTER`, `CONCENTRATED_REVENUE` and `SINGLE_BURST`. They are heuristics, written as signals and never as accusations. Pointed at this project's own demo seller (22 Dec 2026) it reports what is true: 13 payments over three UTC days, all three paying agents came back on another day, and all three share one funder, so one independent operator.
-
-## How to run
-
-**Fastest check, no keys (about 1 minute):**
-
-```bash
-npm install
-npm test                # 125 tests: policy engine, solvency rule, vault funding, chain check, analytics, parser, heuristics, facilitator
-npx tsc --noEmit        # type check
-npm run demo:seed && npm run demo:dashboard   # seller dashboard with labelled simulated history
-```
-
-**Full testnet run** (needs a Circle testnet USDC faucet drop for one account):
-
-The hosted page is a static build of the same engine (`npm run build:site` writes `docs/observatory/`, served by GitHub Pages). It needs no server: the report is computed in your browser from the public Horizon API. Examples on the page are real mainnet USDC sellers whose addresses come from the public feed of another entry, `stellar-x402-tracker`. As a cross-check, for the first example seller the Observatory counted 326 x402 payments where that tracker lists 325; we did not investigate the difference of one, and the Observatory scans only the latest 1,000 operations of a busy seller (the page says when a scan is truncated). Payments in tokens other than Circle USDC are not counted by design.
+**What it found on mainnet**: [How much of x402 usage on Stellar mainnet comes back?](docs/MAINNET_REPORT.md) ([live page](https://rizkyrakhman23.github.io/leash/live/), updated every day by GitHub Actions). On 22 Dec 2026, every settlement of the Built on Stellar facilitator, 4,416 payments to 45 sellers: 29 sellers had at most one independent buyer, 39% of payments came from the seller itself or accounts it funded, and where a seller had several independent buyers, 12 of 16 kept at least one that returns. The count matches another public tracker hash for hash, and every seller gets a README badge with its own number.
 
 ## Quickstart (testnet)
+
+The full stack, with testnet USDC:
 
 ```bash
 npm install
@@ -164,12 +154,11 @@ npm run demo:analyst    # creates the Orbit Analyst account with a small float
 npm run demo:seller     # upstream paid API on :4021, with its own facilitator on :4030
 npm run demo:hub        # analyst + /orbit/ + /observatory/ + /leash/ on :4023
 npm run demo:customers  # customers buy reports; run it again on other days
+npm run setup:vault && npm run demo:vault-pay   # the USDC vault run above
 npm run demo:chain-check  # a seller that fails after payment; Leash settles it from the chain
 ```
 
-**Facilitator.** With `FACILITATOR_URL` unset, `demo:seller` runs the official `@x402/stellar` facilitator itself. It pays settlement fees in testnet XLM from `FACILITATOR_SECRET`, with a ceiling of 1,000,000 stroops (`FACILITATOR_MAX_FEE_STROOPS`), and settles one payment at a time. This is because x402.org's 50,000-stroop ceiling refused every standard testnet payment on 22 Dec 2026 (see [Paying APIs that other teams run](#paying-apis-that-other-teams-run)). Set `FACILITATOR_URL` to use x402.org or another facilitator instead. An `.env` made before this change gets the key with `npm run setup:facilitator`. Checked live on 22 Dec 2026 (UTC): [payment d08f9a6e](https://stellar.expert/explorer/testnet/tx/d08f9a6ee4793ccb992dd5248bc5819aac2a157dae162edba04deda022ec0b03) settled through it with a fee of 93,339 stroops, above the ceiling x402.org enforces.
-
-Offline, no keys: `npm run demo:seed` then `npm run demo:dashboard` shows the seller dashboard with labelled simulated history.
+With `FACILITATOR_URL` unset, `demo:seller` runs the official `@x402/stellar` facilitator itself, paying settlement fees in testnet XLM from `FACILITATOR_SECRET` with a ceiling of 1,000,000 stroops (`FACILITATOR_MAX_FEE_STROOPS`). Set `FACILITATOR_URL` to use x402.org or another facilitator. Offline, no keys: `npm run demo:seed && npm run demo:dashboard` shows the seller dashboard at http://localhost:4021/leash with labelled simulated history.
 
 ## MCP server
 
@@ -203,17 +192,17 @@ Seller side: `app.use(leashSeller({ payTo, routes, store }))`. Spend accounting:
 
 ## What is verified, and what is not
 
-Verified on Stellar testnet in this repository's history: real x402 payments through the public facilitator; ledger revenue equal to the seller's on-chain USDC balance change; the Observatory's payment count and revenue equal to the ledger for the same address; the analyst's wallet balance equal to float plus revenue minus cost; three paid and two `INSOLVENT` calls in the solvency proof; a paid and a blocked call through the MCP server; a payment a seller settled and then answered 409 to, recorded as settled from the chain, and a payment a seller held, refunded only after its authorization expired. Unit tests cover the policy engine, solvency rule, chain check, analytics, on-chain parser, integrity heuristics and P&L (`npm test`).
+Verified on Stellar testnet, with the transactions linked above: the vault funds every allowed payment and refuses draws above its caps, including a draw submitted straight to the network with the agent's own key (`npm run demo:vault`, from a fresh clone); real x402 payments through public facilitators and our own; ledger revenue equal to the seller's on-chain balance change; the Observatory's payment count and revenue equal to the ledger for the same address; the analyst's wallet equal to float plus revenue minus cost; three paid and two `INSOLVENT` calls in the solvency proof; a paid and a blocked call through the MCP server; a payment a seller settled and then answered 409 to, recorded as settled from the chain, and a payment a seller held, refunded only after its authorization expired. Unit tests cover the rest (`npm test`).
 
 Not claimed:
 
 - Testnet only. Unaudited hackathon software; do not put mainnet funds behind it without your own review.
 - The demo customers share one funder, so the Observatory correctly calls them one operator. Independent repeat usage needs independent users; we did not fabricate any.
-- Observatory signals are heuristics from public data. A shared funder on testnet is a weak signal because faucets fund unrelated accounts.
-- The ledger is an append-only JSONL file for one writer process; it is not a database.
-- The Soroban allowance vault (`contracts/allowance-vault/`) passes its 14 tests and is wired into Leash on testnet (USDC vault `CARTTX2PFE4GIX2DSFDKPZIF5QKEYU5E6VZOLMLX24US4GSYTKZYETB3`, run above). It is not audited. Its guarantee holds only while the vault is the agent wallet's only source of the payment asset. A draw that is not followed by a payment (a seller or facilitator error) leaves that amount in the agent wallet until the next payment spends it. Two earlier deployments run the first version of the contract: the USDC vault `CBFPTQWVSATOCVCZHOSG3LBUKX6PPKU4SHUBLX4EGCDU77LSKG4LP5SD` (emptied on 22 Dec 2026) and an XLM vault, `CCZHB7GT7FCVS7EX2IHLW5WVCJMZND6A3C4KOENGIPYQZOAV5K5CLDB2`, that shows the contract alone.
-- Leash does not implement Encore402's recovery protocol, which lets a payer claim a paid response with a signed challenge. When a seller settles and then refuses, Leash now records the payment as settled from the chain (see [When a seller says a paid call failed](#when-a-seller-says-a-paid-call-failed)), but the agent still does not get the data. The 22 Dec Encore402 call above was recorded by the earlier version, as failed.
-- Policy amounts are enforced in USD for USDC only. Other assets are denied with `ASSET_NOT_PRICED`.
+- Observatory signals are heuristics from public data. A shared funder on testnet is a weak signal, because faucets fund unrelated accounts.
+- The ledger is an append-only JSONL file for one writer process, not a database.
+- The allowance vault passes its 14 tests and runs on testnet; it is not audited. Its guarantee holds only while the vault is the agent wallet's only source of the payment token. A draw not followed by a payment (a seller or facilitator error) leaves that amount in the agent wallet until the next payment spends it.
+- Leash does not implement Encore402's recovery protocol, which lets a payer claim a paid response with a signed challenge. When a seller settles and then refuses, Leash records the payment as settled from the chain, but the agent still does not get the data.
+- Policy amounts are priced in USD for USDC only, plus tokens listed in `testnetUsdAssets` on testnet (DEMOUSD in the demo). Every other asset is denied with `ASSET_NOT_PRICED`.
 
 ## Roadmap
 

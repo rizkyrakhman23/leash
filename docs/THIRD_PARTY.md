@@ -1,0 +1,31 @@
+# Paying x402 APIs that other teams run
+
+Field notes from 22 Dec 2026, Stellar testnet. The summary is in the [README](../README.md#paying-apis-that-other-teams-run).
+
+On 22 Dec 2026 we looked for x402 sellers on Stellar testnet that someone else runs. Coinbase's x402 Bazaar lists 2,192 Stellar resources, all on mainnet. From the testnet facilitators' own settlements since 15 Dec we matched sellers to public repositories and found two hosted services that answer with a testnet payment request: [Encore402](https://github.com/encore402/encore402) (`encore402.sieralabs.com`, $0.01 per call, settled by the Rail402 facilitator) and [Pledge](https://github.com/Prashant-thakur77/pledge) (`pledge.prashantthakur.dev`, $0.001 per check, settled by the x402.org facilitator).
+
+`npm run demo:third-party` pays them under a policy that allows only those two hosts and pins each seller's payee address, with a second agent capped at $0.02 a day. Each settlement is read back from Horizon and checked: payer, payee, exact amount, and which facilitator paid the fee.
+
+First run, 22 Dec 2026 around 12:16 UTC, on the first vault:
+
+| Step | Result | Transactions |
+|---|---|---|
+| Encore402 `/api/fee-stats`, $0.01 | paid from USDC left by two earlier failed attempts, no new draw. Read back: payer is our agent, payee is Encore402, exactly 0.01 USDC, fee paid by Rail402 | [payment](https://stellar.expert/explorer/testnet/tx/7be675d00606d8907d4a8a58836179638d18d163e61eb47d5f6c2a7ac7ed8d22) |
+| Encore402 `/api/ledger-head`, $0.01 | vault draw of only the $0.009 shortfall, then paid. Same checks pass | [draw](https://stellar.expert/explorer/testnet/tx/a941d2745e2b2e979e7aa9408b82ec9271215546b7cd49548865a1b1dd8784bc), [payment](https://stellar.expert/explorer/testnet/tx/9d1ab0bb93371652e1de891c87cd76b8ab6590d940411ab10f1ed3d731c15027) |
+| Encore402, a call past the $0.02 daily cap | **refused by the contract** (error #6) | none |
+| Pledge `/v1/check/…`, $0.001 | **refused by the x402.org facilitator**, `fee_exceeds_maximum`; no money moved | none |
+
+Second run, 22 Dec 2026 at 19:24 UTC, on the current vault:
+
+| Step | Result | Transactions |
+|---|---|---|
+| Pledge `/v1/check/…`, $0.001 | vault draw, then **paid**: the fee was back under x402.org's ceiling (see below). Read back: payer is our agent, payee is Pledge, exactly 0.001 USDC, fee paid by x402.org | [draw](https://stellar.expert/explorer/testnet/tx/1238a786064186fb781f0fa438a6e0a91771e3ab46d3e6df1c9cb04b9655ede0), [payment](https://stellar.expert/explorer/testnet/tx/8868e7aa6b84100d4651b07f022e54d15883ccaa6b418dd27cb349bef7968b04) |
+| Encore402 `/api/fee-stats`, $0.01 | vault draw, then the payment **settled on chain**, but Encore402 answered `409 already_paid_use_recovery` ("Payment already settled. Use POST /api/recovery/challenge and POST /api/recovery/claim…"). Encore402's recovery protocol lets the payer claim the paid response with a signed challenge; Leash does not implement it yet, so this call was paid and the data did not arrive | [draw](https://stellar.expert/explorer/testnet/tx/99664a5b1fd6663af96724305a23a4101593b81377c400708f1a01be1d0f2f9c), [payment](https://stellar.expert/explorer/testnet/tx/ed985389d8cf284447fb00ab6285d877fd8b56d1e19aaa974feedd6e2af4085a) |
+| Encore402, two more calls | **refused by the contract**: past the $0.02 daily cap (error #6) | none |
+
+What the first attempt taught us, and what we changed:
+
+- **Leash stranded money on a failed payment.** The first run drew from the vault before paying, then both payments failed (see below), leaving $0.011 in the agent wallet and using up the day's cap. Leash now spends what the wallet already holds first and draws only the shortfall (`walletBalance` in `VaultFunding`); the two Encore402 rows of the first run are that fix working live. The on-chain limit is unchanged: the wallet is filled only by capped draws.
+- **Encore402 requires an `Idempotency-Key` header** on paid calls, its protection against paying twice on a retry. Leash passes request headers through, so the demo sends one.
+- **The x402.org testnet facilitator stopped settling standard payments, not only ours.** Its verify step refuses a payment when the simulated resource fee plus 100 stroops is above `maxTransactionFeeStroops`, 50,000 by default in `@x402/stellar`. On 22 Dec 2026 the resource fee of a standard x402 payment rose all day while its size stayed the same: 16,810 stroops at 07:00 UTC, 39,261 at 11:26 and 51,304 at 12:16 (as written in settled transactions), then 102,633 when simulated at 16:42. Our payments are built by the official `@x402/stellar` client and use the same resources as other teams' account-to-account payments settled that day (about 1.08 million instructions, 376 bytes read, 308 written), so the rise is the network's price, not our payload. At 16:42 UTC x402.org's `/verify` answered `simulation-derived fee 102733 stroops exceeds ceiling 50000 stroops` for a payment to Encore402, Rail402's `/verify` accepted the same payment, and x402.org's fee account had recorded no settlement since 11:22 UTC. The demo seller now runs its own facilitator by default (see the [Quickstart](../README.md#quickstart-testnet)); our own `.env` points `FACILITATOR_URL` at Rail402. The 50,000 default is already discussed upstream for smart-account payers ([x402-foundation/x402#3515](https://github.com/x402-foundation/x402/issues/3515)); this day shows plain account payers can pass it too. By 19:20 UTC the same day the fee was back to 16,683 stroops (every payment in the [USDC vault run](../README.md#on-chain-spend-limits-even-a-stolen-key-cannot-overspend)), and x402.org settled our Pledge payment again ([8868e7aa](https://stellar.expert/explorer/testnet/tx/8868e7aa6b84100d4651b07f022e54d15883ccaa6b418dd27cb349bef7968b04)). We report it as measured on that day, not as a permanent property of either facilitator.
+- **Leash refunded a payment that had moved.** For Encore402's 409 Leash wrote `failed` and gave the $0.01 back to the off-chain budget, although Encore402 had settled it. Leash now asks the chain before it refunds a failed call; see [When a seller says a paid call failed](../README.md#when-a-seller-says-a-paid-call-failed).

@@ -1,4 +1,5 @@
 import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
 
 import { x402Facilitator } from "@x402/core/facilitator";
 import type { PaymentPayload, PaymentRequirements } from "@x402/core/types";
@@ -106,7 +107,7 @@ export function facilitatorRouter(facilitator: FacilitatorLike): Router {
   return router;
 }
 
-/** Starts the facilitator on its own port and resolves once it is listening. */
+/** Starts the facilitator on its own port (0 picks a free one) and resolves once it is listening. */
 export async function startLocalFacilitator(
   opts: LocalFacilitatorOptions & { port?: number },
 ): Promise<{ url: string; address: string; maxTransactionFeeStroops: number; server: Server }> {
@@ -119,7 +120,7 @@ export async function startLocalFacilitator(
     s.on("error", reject);
   });
   return {
-    url: `http://localhost:${port}`,
+    url: `http://localhost:${(server.address() as AddressInfo).port}`,
     address: local.address,
     maxTransactionFeeStroops: local.maxTransactionFeeStroops,
     server,

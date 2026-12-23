@@ -57,6 +57,12 @@ export interface LeashOptions {
    * unused. Until then it counts as spent. `false` refunds at once, as Leash did before 23 Dec 2026.
    */
   chainCheck?: SettlementCheck | false;
+  /**
+   * Testnet only: token contracts to price at $1 a unit, with 7 decimals like USDC. For a token you
+   * issue yourself to stand in for USDC, so a demo needs no USDC faucet (`npm run demo:vault`).
+   * Ignored for payments on any other network: there Leash prices only USDC.
+   */
+  testnetUsdAssets?: string[];
 }
 
 export interface VaultFunding {
@@ -91,7 +97,7 @@ export function vaultRefusalReason(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
   const code = /Error\(Contract, (#\d+)\)/.exec(text)?.[1];
   if (code && VAULT_ERRORS[code]) {
-    return `Vault refused on-chain: ${VAULT_ERRORS[code]} (contract error ${code}).`;
+    return `The vault contract refused the draw: ${VAULT_ERRORS[code]} (contract error ${code})`;
   }
   return `Vault draw failed, payment blocked: ${text.slice(0, 200)}`;
 }
@@ -270,7 +276,12 @@ export function createLeash(
         network: p.network,
         asset: p.asset,
         amountAtomic: p.amountAtomic,
-        amountUsd: atomicToUsd(p.amountAtomic, p.asset) ?? Number.NaN,
+        amountUsd:
+          atomicToUsd(
+            p.amountAtomic,
+            p.asset,
+            p.network === STELLAR_TESTNET ? opts.testnetUsdAssets : undefined,
+          ) ?? Number.NaN,
         payTo: p.payTo,
         nowMs: Date.now(),
       };
@@ -411,6 +422,9 @@ export function createLeash(
           network,
           rpcUrl: opts.rpcUrl,
           hooks,
+          ...(opts.testnetUsdAssets?.length
+            ? { allowedAssets: opts.testnetUsdAssets.map((asset) => ({ network: STELLAR_TESTNET, asset })) }
+            : {}),
         }).fetch;
       })();
     }

@@ -86,7 +86,7 @@ stellar contract invoke --id <VAULT_CONTRACT_ID> --source-account <OWNER_KEY> --
   -- revoke --agent <AGENT_ADDRESS>
 ```
 
-The TypeScript client in `src/buyer/vault.ts` wraps these calls, and `demo/vault-demo.ts` runs the full prove-it sequence.
+The TypeScript client in `src/buyer/vault.ts` wraps these calls. `npm run demo:vault` (`demo/vault-demo.ts`) runs the full sequence with nothing set up: it deploys this wasm with a self-issued test token, pays through Leash, and submits an over-cap draw straight to the network to show the contract refusing it inside a ledger.
 
 ## Security model
 

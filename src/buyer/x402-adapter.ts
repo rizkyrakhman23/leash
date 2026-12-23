@@ -38,6 +38,11 @@ export type CreateX402Fetch = (args: {
   network: string;
   rpcUrl?: string;
   hooks: BuyerHooks;
+  /**
+   * Tokens the x402 client may pay in besides its default assets (USDC). The client's own spend
+   * controls refuse any other token before a payment is created.
+   */
+  allowedAssets?: { network: string; asset: string }[];
 }) => X402FetchHandle;
 
 type Caip2 = `${string}:${string}`;
@@ -63,13 +68,18 @@ function toLite(ctx: {
   };
 }
 
-export const createX402Fetch: CreateX402Fetch = ({ secretKey, network, rpcUrl, hooks }) => {
+export const createX402Fetch: CreateX402Fetch = ({ secretKey, network, rpcUrl, hooks, allowedAssets }) => {
   const signer = createEd25519Signer(secretKey, network as Caip2);
   const scheme = new ExactStellarScheme(
     signer,
     rpcUrl ? { url: rpcUrl } : undefined,
   );
   const client = new x402Client().register("stellar:*", scheme);
+  if (allowedAssets?.length) {
+    client.setSpendControls({
+      allowedAssets: allowedAssets.map((a) => ({ network: a.network as Caip2, asset: a.asset })),
+    });
+  }
 
   client.onBeforePaymentCreation(async (ctx) => {
     return hooks.before(toLite(ctx));

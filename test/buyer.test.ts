@@ -32,6 +32,8 @@ function settleHeader(txHash: string): string {
 
 interface FakeBehavior {
   amountAtomic?: string;
+  asset?: string;
+  network?: string;
   status?: number;
   txHash?: string;
   delayMs?: number;
@@ -49,8 +51,8 @@ function fakeCreateX402Fetch(behavior: FakeBehavior = {}): CreateX402Fetch {
       const ctx: PaymentContextLite = {
         url,
         method: "GET",
-        network: "stellar:testnet",
-        asset: USDC_TESTNET_SAC,
+        network: behavior.network ?? "stellar:testnet",
+        asset: behavior.asset ?? USDC_TESTNET_SAC,
         amountAtomic: behavior.amountAtomic ?? "10000",
         payTo: PAY_TO,
       };
@@ -332,6 +334,59 @@ describe("createLeash with an on-chain allowance vault", () => {
     const err = await leash.fetch(URL_OK).catch((e: unknown) => e);
     expect((err as LeashDeniedError).code).toBe("VAULT_DENIED");
     expect(v.draws).toEqual([]);
+  });
+});
+
+describe("testnetUsdAssets: a test token standing in for USDC", () => {
+  const DEMO_TOKEN = "CDEMOTOKENSTANDINGINFORUSDC";
+
+  it("prices a listed token at $1 a unit on testnet", async () => {
+    const { leash, store } = makeLeash(
+      { version: 1, perPaymentMaxUsd: 0.1 },
+      { asset: DEMO_TOKEN, amountAtomic: "500000" },
+      { testnetUsdAssets: [DEMO_TOKEN] },
+    );
+    expect((await leash.fetch(URL_OK)).status).toBe(200);
+    const events = await store.list();
+    expect(events.map((e) => e.type)).toEqual(["allowed", "settled"]);
+    expect(events[0].amountUsd).toBe(0.05);
+  });
+
+  it("lets the x402 client pay in the listed token, which it refuses by default", async () => {
+    let allowed: unknown;
+    const create: CreateX402Fetch = (args) => {
+      allowed = args.allowedAssets;
+      return fakeCreateX402Fetch({ asset: DEMO_TOKEN, amountAtomic: "500000" })(args);
+    };
+    const leash = createLeash(
+      { agentId: "agent-a", secretKey: "SFAKE", policy: { version: 1, perPaymentMaxUsd: 1 }, testnetUsdAssets: [DEMO_TOKEN] },
+      { createX402Fetch: create },
+    );
+    await leash.fetch(URL_OK);
+    expect(allowed).toEqual([{ network: "stellar:testnet", asset: DEMO_TOKEN }]);
+  });
+
+  it("still runs every policy rule on it", async () => {
+    const { leash } = makeLeash(
+      { version: 1, perPaymentMaxUsd: 0.01 },
+      { asset: DEMO_TOKEN, amountAtomic: "500000" },
+      { testnetUsdAssets: [DEMO_TOKEN] },
+    );
+    await expect(leash.fetch(URL_OK)).rejects.toMatchObject({ code: "PER_PAYMENT_MAX" });
+  });
+
+  it("denies a token nobody listed as unpriced", async () => {
+    const { leash } = makeLeash({ version: 1, perPaymentMaxUsd: 1 }, { asset: DEMO_TOKEN });
+    await expect(leash.fetch(URL_OK)).rejects.toMatchObject({ code: "ASSET_NOT_PRICED" });
+  });
+
+  it("ignores the list off testnet, so on mainnet only USDC has a price", async () => {
+    const { leash } = makeLeash(
+      { version: 1, perPaymentMaxUsd: 1 },
+      { asset: DEMO_TOKEN, network: "stellar:pubnet" },
+      { network: "stellar:pubnet", testnetUsdAssets: [DEMO_TOKEN] },
+    );
+    await expect(leash.fetch(URL_OK)).rejects.toMatchObject({ code: "ASSET_NOT_PRICED" });
   });
 });
 

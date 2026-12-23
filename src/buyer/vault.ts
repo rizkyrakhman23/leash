@@ -10,9 +10,7 @@ import {
 } from "@stellar/stellar-sdk";
 
 /**
- * TypeScript client for the allowance vault contract
- * (contracts/allowance-vault). This is the only file outside scripts/
- * allowed to import @stellar/stellar-sdk.
+ * TypeScript client for the allowance vault contract (contracts/allowance-vault).
  */
 
 export interface VaultConfig {
