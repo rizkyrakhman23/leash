@@ -30,19 +30,19 @@ npm run demo:vault
 
 Every account is new: Friendbot, the testnet faucet, funds the first, which creates the rest. Testnet USDC needs a faucet you click by hand, so the run issues its own test dollar, DEMOUSD, and tells Leash to price it at $1 (`testnetUsdAssets`, honoured on testnet only). Then it deploys the allowance vault, lets the agent draw $0.10 at a time and $0.12 a day, deposits $2.00, starts a local x402 seller (the official `@x402/express` middleware, settled on testnet by a local facilitator) and buys through Leash. Leash's own policy is set loose, so every refusal comes from the contract. Each transaction is printed as a link.
 
-A run from a fresh clone on 23 Dec 2026, 05:36 to 05:38 UTC, vault [`CBBGSHCZ2ULVAD7QJGWHQH75G4NCUGT6MFVUDEDSPT7ENLOASD3SYOU4`](https://stellar.expert/explorer/testnet/contract/CBBGSHCZ2ULVAD7QJGWHQH75G4NCUGT6MFVUDEDSPT7ENLOASD3SYOU4):
+A run from a fresh clone of commit `f2c891a` on 23 Dec 2026, 07:22 to 07:24 UTC, vault [`CA2HULNDNNDHMJ3EIEUIXXOE2NBKQ7UC4DZSPKJZDL375JUUU64ULCF6`](https://stellar.expert/explorer/testnet/contract/CA2HULNDNNDHMJ3EIEUIXXOE2NBKQ7UC4DZSPKJZDL375JUUU64ULCF6):
 
 | Step | Result | On chain |
 |---|---|---|
-| Buy $0.01 | the vault pays the agent $0.01, the agent pays the seller | [draw](https://stellar.expert/explorer/testnet/tx/76f250059fbcff9c6285ab5e9fa1ef11703c8d19e43107086f86b0f3471469e5), [payment](https://stellar.expert/explorer/testnet/tx/66d237f83d0a2a2ba5c276bfb7c073cc6eaf63a68bf844a27e51c7353262ee0e) |
-| Buy $0.05 | paid the same way | [draw](https://stellar.expert/explorer/testnet/tx/442f2adb90bc6cb2de6b5dac5875c5495e64fa82948673f9fedeba442ca8efc9), [payment](https://stellar.expert/explorer/testnet/tx/e62006132609931c2af0ee01f2628766a048bf40fe9ea69664f4c9f83e609679) |
+| Buy $0.01 | the vault pays the agent $0.01, the agent pays the seller | [draw](https://stellar.expert/explorer/testnet/tx/9ccb58db8f7f9b610fe7b36788978e62211cb1fa9a4491a685230841c6580d38), [payment](https://stellar.expert/explorer/testnet/tx/4f5962e22164e80dd0bff6d0752590a782cbc4041408f46702b1627c5b514436) |
+| Buy $0.05; the seller cuts the connection right after it settles | **the answer is lost** (`fetch failed`); Leash sends the same signed payment again and the seller replays the answer: HTTP 200, one payment | [draw](https://stellar.expert/explorer/testnet/tx/1f11dce44770d0dae590e5b92e0581e23c940403d543d220921eb562eb749753), [payment](https://stellar.expert/explorer/testnet/tx/d72e5f60c50198a82fcb45a3a2b940271574b24ed05ff2d92cc275f0d85d86c6) |
 | Buy $0.75 | **refused by the contract**: above the per-draw maximum (error #5) | nothing moved |
-| Buy $0.05 | paid; the agent has drawn $0.11 today | [draw](https://stellar.expert/explorer/testnet/tx/ec9e1157663b37c4efe023baa7fef17034673db603a7c8e9584dcd5c515f4364), [payment](https://stellar.expert/explorer/testnet/tx/d1af1e05b6250aa88f8410a5454f0c488bfdb08a52eba71b3a622354b596ff82) |
+| Buy $0.05 | paid; the agent has drawn $0.11 today | [draw](https://stellar.expert/explorer/testnet/tx/e8e7e9c326dda58cb853785e6f6daa76ca31e854f3ba507d0f7b3576dccc41ae), [payment](https://stellar.expert/explorer/testnet/tx/23511d4924ef48c8181d2707c0b9f6dcd6200218f2adfe0a3b4503ae7e1c5c46) |
 | Buy $0.05 | **refused by the contract**: over the $0.12 daily cap (error #6) | nothing moved |
 | Stolen key, no Leash: pay the seller directly | **refused**: the agent wallet holds nothing | nothing moved |
-| Stolen key, no Leash: draw the whole vault, $1.89, straight to the network | **failed inside ledger 6396126**: the contract refused it (error #5) | [failed transaction](https://stellar.expert/explorer/testnet/tx/ea82ef2b170bbdaecd80e4ca42fa752f9b7894eecdfbd967c1101274c9aff2d5) |
+| Stolen key, no Leash: draw the whole vault, $1.89, straight to the network | **failed inside ledger 6397402**: the contract refused it (error #5) | [failed transaction](https://stellar.expert/explorer/testnet/tx/da0e7e29193735f033cd6351a5603ec3c9b390a241f7ed3e9ea0addd17164efc) |
 
-Read back from Horizon after the run: the vault holds $1.89, the agent wallet $0, and the seller received $0.11 in three payments, each from the agent. The thief's transaction asked for 18,900,000 units (1.89 DEMOUSD) and is recorded as failed.
+Read back from Horizon after the run: the vault holds $1.89, the agent wallet $0, and the seller was credited three times, $0.01, $0.05 and $0.05, each from the agent: the buy whose answer was lost was paid once. The thief's transaction calls `draw` for 18,900,000 units (1.89 DEMOUSD) and is recorded as failed.
 
 Checks that need no network:
 
@@ -112,7 +112,7 @@ Leash sellers run the official `@x402/express` middleware, which settles a payme
 
 The seller settled, but the answer never arrived: a dropped connection, a proxy timeout. Leash uses the official x402 payment-identifier extension. A Leash seller declares it on every route, and Leash gives each payment a fresh id (`leash_` and 32 hex characters). When the seller declared the extension and a paid call throws, or answers 402 or 5xx, Leash sends the same request once more with the same signed payment. The seller keeps each settled answer for 10 minutes under its payment id ([`src/seller/replay.ts`](src/seller/replay.ts)) and sends it again without settling: the response carries the original `PAYMENT-RESPONSE` and a `leash-replayed` header. A seller that never settled the payment can settle it now. Either way it is paid once: the resend carries the same Soroban authorization, and the chain accepts an authorization's nonce only once. A request whose body is a stream is not resent. An id that comes back with a different signed payment gets a 409.
 
-`npm run demo:vault` shows it: on the second buy the seller cuts the connection right after it settles. Leash's ledger records the call as settled ("sent the same signed payment again ... and the seller replayed the paid response"), the agent gets HTTP 200, and Horizon credits the seller three times for three settled buys, $0.11 in all ([run below](#how-to-run)). The store lives in the seller's memory, so it does not survive a restart and is not shared between processes.
+`npm run demo:vault` shows it: on the second buy the seller cuts the connection right after it settles. Leash's ledger records the call as settled ("sent the same signed payment again ... and the seller replayed the paid response"), the agent gets HTTP 200, and Horizon credits the seller three times for three settled buys, $0.11 in all ([the run](#how-to-run)). The store lives in the seller's memory, so it does not survive a restart and is not shared between processes.
 
 ### When the seller keeps the money and answers with an error
 
