@@ -9,12 +9,13 @@ npm install
 npm run demo:vault
 ```
 
-Node 20 or newer. About two minutes on Stellar testnet. No keys, no `.env`, no faucet to click: the
-script creates fresh accounts with Friendbot, issues its own test dollar (DEMOUSD) instead of testnet
-USDC, deploys the allowance vault from `contracts/allowance-vault/build/allowance_vault.wasm`, and
-runs a local x402 seller with a local facilitator on free ports. It prints a link for every
-transaction. Expected result: three payments paid, two refused by the contract (errors #5 and #6),
-the same key unable to pay without Leash, and a draw of the whole vault failing inside a ledger.
+Node 20 or newer. About two minutes on Stellar testnet. No keys, no `.env`, no faucet to click:
+the script creates fresh accounts (Friendbot funds the first, which creates the rest), issues its
+own test dollar (DEMOUSD) instead of testnet USDC, deploys the allowance vault from
+`contracts/allowance-vault/build/allowance_vault.wasm`, and runs a local x402 seller with a local
+facilitator on free ports. It prints a link for every transaction. Expected result: three payments
+paid, two refused by the contract (errors #5 and #6), the same key unable to pay without Leash,
+and a draw of the whole vault failing inside a ledger.
 
 ## Checks
 

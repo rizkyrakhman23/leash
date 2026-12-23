@@ -28,19 +28,19 @@ npm install
 npm run demo:vault
 ```
 
-Every account is new and funded by Friendbot. Testnet USDC needs a faucet you click by hand, so the run issues its own test dollar, DEMOUSD, and tells Leash to price it at $1 (`testnetUsdAssets`, honoured on testnet only). Then it deploys the allowance vault, lets the agent draw $0.10 at a time and $0.12 a day, deposits $2.00, starts a local x402 seller (the official `@x402/express` middleware, settled on testnet by a local facilitator) and buys through Leash. Leash's own policy is set loose, so every refusal comes from the contract. Each transaction is printed as a link.
+Every account is new: Friendbot, the testnet faucet, funds the first, which creates the rest. Testnet USDC needs a faucet you click by hand, so the run issues its own test dollar, DEMOUSD, and tells Leash to price it at $1 (`testnetUsdAssets`, honoured on testnet only). Then it deploys the allowance vault, lets the agent draw $0.10 at a time and $0.12 a day, deposits $2.00, starts a local x402 seller (the official `@x402/express` middleware, settled on testnet by a local facilitator) and buys through Leash. Leash's own policy is set loose, so every refusal comes from the contract. Each transaction is printed as a link.
 
-A run on 23 Dec 2026, 05:12 to 05:14 UTC, vault [`CBS5U7FSO2Y7BHXN4HREC6ZIMRCMGFOCYP5SA3FKW37WVRN7YRGR6GM5`](https://stellar.expert/explorer/testnet/contract/CBS5U7FSO2Y7BHXN4HREC6ZIMRCMGFOCYP5SA3FKW37WVRN7YRGR6GM5):
+A run from a fresh clone on 23 Dec 2026, 05:36 to 05:38 UTC, vault [`CBBGSHCZ2ULVAD7QJGWHQH75G4NCUGT6MFVUDEDSPT7ENLOASD3SYOU4`](https://stellar.expert/explorer/testnet/contract/CBBGSHCZ2ULVAD7QJGWHQH75G4NCUGT6MFVUDEDSPT7ENLOASD3SYOU4):
 
 | Step | Result | On chain |
 |---|---|---|
-| Buy $0.01 | the vault pays the agent $0.01, the agent pays the seller | [draw](https://stellar.expert/explorer/testnet/tx/f5921769bd8ed1183164bca9e4400c82a0deeb465e1ec7eafaa3c58254933b05), [payment](https://stellar.expert/explorer/testnet/tx/8dfb282531fe4dd38dba3353b069d878cc4c374fe99c6c070831a7d402db521c) |
-| Buy $0.05 | paid the same way | [draw](https://stellar.expert/explorer/testnet/tx/884d9f46fd117821f5e2e0499c6fcb8a19ce20d8fb49895306d720ab00ffd009), [payment](https://stellar.expert/explorer/testnet/tx/6dad6c59b265fb517e38f43fd129c2c7bc3d3748c6f3c9f22a04a1b98ec6653b) |
+| Buy $0.01 | the vault pays the agent $0.01, the agent pays the seller | [draw](https://stellar.expert/explorer/testnet/tx/76f250059fbcff9c6285ab5e9fa1ef11703c8d19e43107086f86b0f3471469e5), [payment](https://stellar.expert/explorer/testnet/tx/66d237f83d0a2a2ba5c276bfb7c073cc6eaf63a68bf844a27e51c7353262ee0e) |
+| Buy $0.05 | paid the same way | [draw](https://stellar.expert/explorer/testnet/tx/442f2adb90bc6cb2de6b5dac5875c5495e64fa82948673f9fedeba442ca8efc9), [payment](https://stellar.expert/explorer/testnet/tx/e62006132609931c2af0ee01f2628766a048bf40fe9ea69664f4c9f83e609679) |
 | Buy $0.75 | **refused by the contract**: above the per-draw maximum (error #5) | nothing moved |
-| Buy $0.05 | paid; the agent has drawn $0.11 today | [draw](https://stellar.expert/explorer/testnet/tx/3b0c65b06fc7df41b83b4e60adc5ac11a06adf775aa199596a261d98cdf57271), [payment](https://stellar.expert/explorer/testnet/tx/7b4fa75458560307ed49575401cdd6a58315b13dfd9fae920fcb2797967dc37d) |
+| Buy $0.05 | paid; the agent has drawn $0.11 today | [draw](https://stellar.expert/explorer/testnet/tx/ec9e1157663b37c4efe023baa7fef17034673db603a7c8e9584dcd5c515f4364), [payment](https://stellar.expert/explorer/testnet/tx/d1af1e05b6250aa88f8410a5454f0c488bfdb08a52eba71b3a622354b596ff82) |
 | Buy $0.05 | **refused by the contract**: over the $0.12 daily cap (error #6) | nothing moved |
 | Stolen key, no Leash: pay the seller directly | **refused**: the agent wallet holds nothing | nothing moved |
-| Stolen key, no Leash: draw the whole vault, $1.89, straight to the network | **failed inside ledger 6395839**: the contract refused it (error #5) | [failed transaction](https://stellar.expert/explorer/testnet/tx/d992b0c698b3557d0bb0c8a656c64447b00f2d78cfe153b7450b78a2436dee49) |
+| Stolen key, no Leash: draw the whole vault, $1.89, straight to the network | **failed inside ledger 6396126**: the contract refused it (error #5) | [failed transaction](https://stellar.expert/explorer/testnet/tx/ea82ef2b170bbdaecd80e4ca42fa752f9b7894eecdfbd967c1101274c9aff2d5) |
 
 Read back from Horizon after the run: the vault holds $1.89, the agent wallet $0, and the seller received $0.11 in three payments, each from the agent. The thief's transaction asked for 18,900,000 units (1.89 DEMOUSD) and is recorded as failed.
 

@@ -31,9 +31,9 @@ import { startLocalFacilitator } from "../src/server/local-facilitator.js";
  * On-chain spend limits for an AI agent that pays x402 APIs, on Stellar testnet.
  * One command, nothing to set up: `npm run demo:vault`. About two minutes.
  *
- * Every account is new and funded by Friendbot, the testnet faucet. Testnet USDC needs a faucet you
- * click by hand, so the run issues its own token, DEMOUSD, and tells Leash to price it at $1
- * (`testnetUsdAssets`, honoured on testnet only). Then:
+ * Every account is new: Friendbot, the testnet faucet, funds the first, which creates the rest.
+ * Testnet USDC needs a faucet you click by hand, so the run issues its own token, DEMOUSD, and
+ * tells Leash to price it at $1 (`testnetUsdAssets`, honoured on testnet only). Then:
  *   1. The owner deploys the allowance vault (contracts/allowance-vault), lets the agent draw at
  *      most $0.10 at a time and $0.12 a day, and deposits $2.00. The agent wallet holds nothing.
  *   2. A local x402 seller (the official @x402/express middleware, settled on testnet by a local
@@ -238,7 +238,7 @@ async function buy(leash: Leash, url: string, title: string): Promise<void> {
 async function main(): Promise<void> {
   const started = Date.now();
   console.log("Leash: on-chain spend limits for an AI agent that pays x402 APIs. Stellar testnet.");
-  console.log("Nothing to configure: every account below is new, funded by Friendbot.\n");
+  console.log("Nothing to configure: every account below is new. Friendbot funds the first, which creates the rest.\n");
 
   const issuer = Keypair.random();
   const owner = Keypair.random();
@@ -370,7 +370,12 @@ async function main(): Promise<void> {
       const res = await raw.fetch(`${shop.url}/report`);
       console.log(res.ok ? `    UNEXPECTED: HTTP ${res.status}, the payment went through` : `    refused: the seller answered HTTP ${res.status}, nothing was paid`);
     } catch (error) {
-      console.log(`    refused: ${describe(error).slice(0, 200)}`);
+      const text = describe(error);
+      console.log(
+        /insufficient balance/i.test(text)
+          ? `    refused: the agent wallet holds no ${TOKEN_CODE}, so simulating the transfer fails with "insufficient balance"`
+          : `    refused: ${text.length > 240 ? `${text.slice(0, 240)}...` : text}`,
+      );
     }
 
     const before = await vaultStatus(cfg, agent.publicKey());
