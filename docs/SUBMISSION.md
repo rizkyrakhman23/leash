@@ -8,19 +8,19 @@ Leash
 
 ## Tagline (max 80 chars)
 
-The trust layer for AI agents paying x402 APIs on Stellar
+On-chain spend limits for AI agents paying x402 APIs on Stellar
 
 ## Short description (max 300 chars)
 
-Leash gives x402 agents on Stellar spend limits and a solvency rule, proves agents can run as businesses with Orbit Analyst (public P&L, every row a Stellar tx), and ships an Observatory that measures real repeat usage from chain data and flags self-funded traffic. Plus an MCP server.
+Leash gives x402 agents on Stellar on-chain spend limits and a solvency rule, runs an agent that pays for its inputs out of its sales (Orbit Analyst, public P&L, every row a Stellar tx), and ships an Observatory that measures real repeat usage from chain data and flags self-funded traffic. Plus an MCP server.
 
 ## Long description
 
 x402 makes an HTTP API payable per request in USDC on Stellar. It leaves three problems open, and Leash addresses each with something you can open and check.
 
-**1. An agent key is a blank cheque.** The x402 SDK caps one payment but is stateless. Leash adds the stateful layer: kill switch, host and payee allow-lists, per-payment and rolling-window caps, rate limit, lifetime budget, approval threshold, and a fail-closed audit ledger. It also adds a rule we have not seen elsewhere, the solvency rule: an agent may only spend what it has earned plus a small float. `npm run demo:solvency` runs it on testnet: three purchases settle, the next two are blocked with INSOLVENT before any money moves.
+**1. An agent key is a blank cheque.** The x402 SDK caps one payment but is stateless. Leash adds the stateful layer: kill switch, host and payee allow-lists, per-payment and rolling-window caps, rate limit, lifetime budget, approval threshold, and a fail-closed audit ledger. It also adds a solvency rule: an agent may only spend what it has earned plus a small float. `npm run demo:solvency` runs it on testnet: three purchases settle, the next two are blocked with INSOLVENT before any money moves.
 
-**2. Nobody has shown an agent running as a business.** Orbit Analyst sells a $0.05 report over x402 and buys about $0.012 of inputs from an upstream x402 seller to build it, under the solvency rule. Its public page shows revenue, cost, profit, margin, wallet balance read from Horizon, the solvency gauge, a payment-flow graph and the latest transactions, each linking to the Stellar explorer. If it cannot afford its inputs it answers 503 before quoting a price, so no customer is charged for work it cannot do.
+**2. An agent that has to earn what it spends.** Orbit Analyst sells a $0.05 market note over x402, built from real Stellar data (the XLM/USDC order book and trades on the mainnet DEX, and x402 settlements on mainnet), and buys those inputs for about $0.012 from an upstream x402 seller, under the solvency rule. Its customers are our own scripts, which the Observatory counts as one operator: it shows the mechanics, not demand. Its public page shows revenue, cost, profit, margin, wallet balance read from Horizon, the solvency gauge, a payment-flow graph and the latest transactions, each linking to the Stellar explorer. If it cannot afford its inputs it answers 503 before quoting a price, so no customer is charged for work it cannot do.
 
 **3. Repeat usage is easy to fake and hard to measure.** Stellar Development Foundation cares about repeat usage, not volume alone. The Observatory takes any seller address and reads public Horizon data: it recognises x402 settlements by their transaction shape, looks up who funded the biggest payers, and reports raw repeat rate, repeat rate without high-risk payers, and repeat rate over independent entities (payers that share a funder merge into one). No integration is needed, so a judge can paste any submission's payTo address. Pointed at our own demo it says the truth: 13 payments over three UTC days (20, 21, 22 Dec), all three paying agents came back on another day (raw repeat 3 of 3), but they share one funder, so the independent-entity view counts one operator.
 
@@ -46,7 +46,7 @@ What is verified on testnet: ledger revenue equals the on-chain balance change; 
 - Repository: https://github.com/rizkyrakhman23/leash
 - Video: https://youtu.be/yL9sKKCqm5o
 - Live demo: https://rizkyrakhman23.github.io/leash/observatory/ (static page, runs in the browser against public Horizon, mainnet and testnet; paste any x402 seller address or click an example)
-- USDC vault wired into Leash (testnet): `CARTTX2PFE4GIX2DSFDKPZIF5QKEYU5E6VZOLMLX24US4GSYTKZYETB3` (second deployment, one storage record per agent; the first, `CBFPTQWVSATOCVCZHOSG3LBUKX6PPKU4SHUBLX4EGCDU77LSKG4LP5SD`, created a new entry per agent per day and was emptied on 22 Dec 2026); refused-by-contract run and tx links: https://github.com/rizkyrakhman23/leash#on-chain-spend-limits-even-a-stolen-key-cannot-overspend
+- USDC vault wired into Leash (testnet): `CARTTX2PFE4GIX2DSFDKPZIF5QKEYU5E6VZOLMLX24US4GSYTKZYETB3` (second deployment, one storage record per agent; the first, `CBFPTQWVSATOCVCZHOSG3LBUKX6PPKU4SHUBLX4EGCDU77LSKG4LP5SD`, created a new entry per agent per day and was emptied on 22 Dec 2026); refused-by-contract run and tx links: https://github.com/rizkyrakhman23/leash#on-chain-spend-limits-a-stolen-key-takes-at-most-the-daily-cap
 - First vault (testnet XLM): `CCZHB7GT7FCVS7EX2IHLW5WVCJMZND6A3C4KOENGIPYQZOAV5K5CLDB2`; example txs: https://stellar.expert/explorer/testnet/tx/7c12593f426ec4df30989e6bbe9190166f4f45f78d22693dc21eeb10f24adc83 and https://stellar.expert/explorer/testnet/tx/a6e612785ba1d68ce9cc2d0456ad8b686eb22ec407a52cea9f94a1cce4897b58
 - Orbit Analyst address: `GDP6PHYIQFIGG5NKIONS6CMAXGUHMPYFCQKEBS3YXGJM6ISGQAGN344O` (testnet)
 - Demo seller address: `GBIJ27JR4P2SNCLN55UA2XWWMTHM6YMUWGRXBLQ5B57QQGJCS3EVVYVF` (testnet)

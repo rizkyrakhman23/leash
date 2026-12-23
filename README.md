@@ -1,6 +1,6 @@
 # Leash
 
-**Spend limits for an AI agent that pays x402 APIs on Stellar. A Soroban contract enforces the limit, so even a stolen agent key cannot overspend.**
+**Spend limits for an AI agent that pays x402 APIs on Stellar. A Soroban contract caps what the agent's key can take out, per payment and per day, so a stolen key loses at most one day's cap.**
 
 [![CI](https://github.com/rizkyrakhman23/leash/actions/workflows/ci.yml/badge.svg)](https://github.com/rizkyrakhman23/leash/actions/workflows/ci.yml)
 
@@ -12,7 +12,7 @@ You are building an AI agent that pays for APIs per request with [x402](https://
 
 Leash gives that agent four things:
 
-1. **A limit it cannot break, even with a stolen key.** The agent wallet holds nothing. Before each payment Leash draws the exact amount from a Soroban allowance vault, and the contract enforces a per-draw maximum and a daily cap. [How it works](#on-chain-spend-limits-even-a-stolen-key-cannot-overspend).
+1. **A cap the key cannot break.** The agent wallet holds nothing. Before each payment Leash draws the exact amount from a Soroban allowance vault, and the contract enforces a per-draw maximum and a daily cap. It limits how much, not who gets paid: a thief with the key can still take up to the day's cap. [How it works](#on-chain-spend-limits-a-stolen-key-takes-at-most-the-daily-cap).
 2. **A policy checked before any money moves**: per-payment and rolling caps, host and payee lists, a kill switch, a rate limit, a lifetime budget, an approval threshold, and a solvency rule (an agent may spend only what it has earned, plus a small float). Every decision goes to an audit ledger. [Policy](#the-policy-and-the-solvency-rule).
 3. **An honest ledger when a seller misbehaves.** A paid call that "failed" is refunded to the budget only after the chain shows the money did not move. [Details](#when-a-seller-says-a-paid-call-failed).
 4. **A look at the seller before paying.** The Observatory reads a seller's payments from the chain and says how many come from independent buyers who come back. [Observatory](#observatory).
@@ -57,16 +57,20 @@ Environment variables: none for the commands above. The full testnet stack ([Qui
 
 - **Run** `npm install && npm run demo:vault`, then `npm test` and `npx tsc --noEmit`. Checked from a fresh clone on 23 Dec 2026.
 - **Open without installing**: the [Observatory](https://rizkyrakhman23.github.io/leash/observatory/), which reads public Horizon in your browser, and the [live mainnet report](https://rizkyrakhman23.github.io/leash/live/), updated every day.
-- **Contract IDs and transactions** (testnet): the USDC allowance vault `CARTTX2PFE4GIX2DSFDKPZIF5QKEYU5E6VZOLMLX24US4GSYTKZYETB3` and [its run](#on-chain-spend-limits-even-a-stolen-key-cannot-overspend); the DEMOUSD vault and failed theft above; the Orbit Analyst account `GDP6PHYIQFIGG5NKIONS6CMAXGUHMPYFCQKEBS3YXGJM6ISGQAGN344O`; a payment recorded from the chain after the seller called it failed, [3cff3f4d](https://stellar.expert/explorer/testnet/tx/3cff3f4dfb043625234555465bebe17e9dd11266ba10c8557d112590b700079b); payments to APIs other teams run, [Encore402](https://stellar.expert/explorer/testnet/tx/9d1ab0bb93371652e1de891c87cd76b8ab6590d940411ab10f1ed3d731c15027) and [Pledge](https://stellar.expert/explorer/testnet/tx/8868e7aa6b84100d4651b07f022e54d15883ccaa6b418dd27cb349bef7968b04).
+- **Contract IDs and transactions** (testnet): the USDC allowance vault `CARTTX2PFE4GIX2DSFDKPZIF5QKEYU5E6VZOLMLX24US4GSYTKZYETB3` and [its run](#on-chain-spend-limits-a-stolen-key-takes-at-most-the-daily-cap); the DEMOUSD vault and failed theft above; the Orbit Analyst account `GDP6PHYIQFIGG5NKIONS6CMAXGUHMPYFCQKEBS3YXGJM6ISGQAGN344O`; a payment recorded from the chain after the seller called it failed, [3cff3f4d](https://stellar.expert/explorer/testnet/tx/3cff3f4dfb043625234555465bebe17e9dd11266ba10c8557d112590b700079b); payments to APIs other teams run, [Encore402](https://stellar.expert/explorer/testnet/tx/9d1ab0bb93371652e1de891c87cd76b8ab6590d940411ab10f1ed3d731c15027) and [Pledge](https://stellar.expert/explorer/testnet/tx/8868e7aa6b84100d4651b07f022e54d15883ccaa6b418dd27cb349bef7968b04).
 - **What is not done** is listed in [What is verified, and what is not](#what-is-verified-and-what-is-not).
 
-## On-chain spend limits: even a stolen key cannot overspend
+<a name="on-chain-spend-limits-even-a-stolen-key-cannot-overspend"></a>
+
+## On-chain spend limits: a stolen key takes at most the daily cap
 
 Most spend guards live in the agent's own process. If the key leaks, or the code is bypassed, the guard is gone. Leash puts the limit in a contract instead:
 
 1. The agent wallet holds none of the payment token.
 2. When the policy allows a payment, Leash draws what the payment needs from the allowance vault ([`contracts/allowance-vault`](contracts/allowance-vault/README.md)) into the agent wallet, then pays the x402 seller. Money left by a payment that failed after its draw is spent first, so only the shortfall is drawn and nothing strands.
 3. The contract caps each draw and each UTC day per agent. If it refuses, nothing is paid (`VAULT_DENIED`, with the contract's reason).
+
+What the contract does not do: it limits how much the agent's key can take out, not who receives it. The host and payee lists are Leash checks, off-chain, so a thief who skips Leash can still send up to one day's cap anywhere. The cap also holds only while the vault is the agent wallet's only source of the token.
 
 ```ts
 createLeash({ agentId, secretKey, policy,
@@ -98,7 +102,7 @@ policy: { version: 1, solvency: { seedFloatUsd: 0.05, maxSpendRatio: 0.5 } }
 
 Lifetime spend may never exceed `seedFloatUsd + maxSpendRatio x revenue`. A selling agent therefore cannot go bankrupt: if customers stop paying, it stops buying. `npm run demo:solvency` shows it on testnet: three purchases settle, the next two are blocked with `INSOLVENT` before any money moves.
 
-**Orbit Analyst** runs on this rule. Customers pay it $0.05 per report over x402; to build a report it pays an upstream seller about $0.012 over x402. Its `/orbit/` page shows revenue, cost, profit, margin, the wallet balance read from Horizon and the latest transactions with explorer links. If it cannot afford its inputs it answers HTTP 503 `out_of_working_capital` before quoting a price, so no customer is charged for a report it cannot build.
+**Orbit Analyst** runs on this rule. Customers pay it $0.05 per report over x402; to build a report it pays an upstream seller about $0.012 over x402 for real public data: the XLM/USDC order book and 24 h trades of the Stellar mainnet DEX, and x402 settlements on mainnet ([`src/orbit/market.ts`](src/orbit/market.ts); a source that fails answers 502, so nobody is charged). Its customers are our own scripts, so it shows how an agent lives within its earnings, not that anyone wants the report. Its `/orbit/` page shows revenue, cost, profit, margin, the wallet balance read from Horizon and the latest transactions with explorer links. If it cannot afford its inputs it answers HTTP 503 `out_of_working_capital` before quoting a price, so no customer is charged for a report it cannot build.
 
 ## When a seller says a paid call failed
 
@@ -200,7 +204,7 @@ Not claimed:
 - The demo customers share one funder, so the Observatory correctly calls them one operator. Independent repeat usage needs independent users; we did not fabricate any.
 - Observatory signals are heuristics from public data. A shared funder on testnet is a weak signal, because faucets fund unrelated accounts.
 - The ledger is an append-only JSONL file for one writer process, not a database.
-- The allowance vault passes its 14 tests and runs on testnet; it is not audited. Its guarantee holds only while the vault is the agent wallet's only source of the payment token. A draw not followed by a payment (a seller or facilitator error) leaves that amount in the agent wallet until the next payment spends it.
+- The allowance vault passes its 14 tests and runs on testnet; it is not audited. Its cap holds only while the vault is the agent wallet's only source of the payment token, and it limits amounts, not recipients. A draw not followed by a payment (a seller or facilitator error) leaves that amount in the agent wallet until the next payment spends it.
 - Leash does not implement Encore402's recovery protocol, which lets a payer claim a paid response with a signed challenge. When a seller settles and then refuses, Leash records the payment as settled from the chain, but the agent still does not get the data.
 - Policy amounts are priced in USD for USDC only, plus tokens listed in `testnetUsdAssets` on testnet (DEMOUSD in the demo). Every other asset is denied with `ASSET_NOT_PRICED`.
 

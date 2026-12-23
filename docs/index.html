@@ -209,13 +209,13 @@
 
       <div class="claims">
         <article class="claim">
-          <h3>A limit that a stolen key cannot break</h3>
+          <h3>A cap that a stolen key cannot break</h3>
           <div>
-            <p>The agent's wallet holds no USDC. Each payment the policy allows is first drawn from a Soroban allowance vault, and the contract enforces the per-draw and daily caps itself. Code that skips Leash finds an empty wallet, as the last line of the receipt shows. A draw only updates the agent's own record in the contract, so a new day adds no storage: the three draws on the receipt each paid 0 rent.</p>
+            <p>The agent's wallet holds no USDC. Each payment the policy allows is first drawn from a Soroban allowance vault, and the contract enforces the per-draw and daily caps itself. Code that skips Leash finds an empty wallet, as the last line of the receipt shows. The contract limits how much the key can take out, not who gets paid: the payee and host rules are Leash checks, off-chain. A draw only updates the agent's own record in the contract, so a new day adds no storage: the three draws on the receipt each paid 0 rent.</p>
             <ul class="proof">
               <li><a href="https://stellar.expert/explorer/testnet/contract/CARTTX2PFE4GIX2DSFDKPZIF5QKEYU5E6VZOLMLX24US4GSYTKZYETB3">The vault contract</a></li>
               <li><a href="https://github.com/rizkyrakhman23/leash/tree/main/contracts/allowance-vault">Contract source and its 14 tests</a></li>
-              <li><a href="https://github.com/rizkyrakhman23/leash#on-chain-spend-limits-even-a-stolen-key-cannot-overspend">The full run</a></li>
+              <li><a href="https://github.com/rizkyrakhman23/leash#on-chain-spend-limits-a-stolen-key-takes-at-most-the-daily-cap">The full run</a></li>
             </ul>
           </div>
         </article>
@@ -293,7 +293,8 @@
         <li>The code is not audited.</li>
         <li>Payments run on testnet. The mainnet report only reads public mainnet data.</li>
         <li>Our own demo customers share one funder, so the Observatory counts them as one operator, and so do we.</li>
-        <li>The vault guarantee holds only while the vault is the agent wallet's only source of USDC.</li>
+        <li>The vault's cap holds only while the vault is the agent wallet's only source of USDC.</li>
+        <li>The vault limits how much the agent's key can take out, not who gets paid. A stolen key can still send up to one day's cap anywhere.</li>
         <li>Signals such as "funded by the seller" are heuristics. They suggest, they do not prove.</li>
       </ul>
     </section>
