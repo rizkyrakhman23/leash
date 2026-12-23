@@ -102,6 +102,17 @@ describe("assessPayers", () => {
     expect(a.payers.flatMap((p) => p.flags.map((f) => f.code))).not.toContain("SAME_FUNDER_CLUSTER");
   });
 
+  it("does not count a payer whose funding cannot be traced as verified", () => {
+    const a = assessPayers([pay("A", 0), pay("B", 0)], new Map([["A", "F1"]]), SELLER);
+    const traced = a.payers.find((p) => p.payer === "A")!;
+    const untraced = a.payers.find((p) => p.payer === "B")!;
+    expect(traced.verified).toBe(true);
+    expect(untraced.organic).toBe(true);
+    expect(untraced.verified).toBe(false);
+    expect(untraced.flags.find((f) => f.code === "FUNDING_UNKNOWN")?.severity).toBe("low");
+    expect(traced.flags.map((f) => f.code)).not.toContain("FUNDING_UNKNOWN");
+  });
+
   it("flags a burst of payments within one hour", () => {
     const a = assessPayers([pay("A", 0, 0.001, 0), pay("A", 0, 0.001, 5), pay("A", 0, 0.001, 10)], new Map(), SELLER);
     expect(a.payers[0].flags.map((f) => f.code)).toContain("SINGLE_BURST");
@@ -125,7 +136,21 @@ describe("buildReport", () => {
     expect(report.views.raw.entities).toBe(4);
     expect(report.views.raw.repeatRatePct).toBe(100);
     expect(report.views.independent.entities).toBe(1);
-    expect(report.verdict).toContain("collapse into 1 independent entity");
+    expect(report.verdict).toContain("count as 1 independent entity");
+  });
+
+  it("keeps payers with untraced funding out of the independent view", async () => {
+    const payments: ChainPayment[] = [pay("P1", 0), pay("P1", 1), pay("P2", 0), pay("P2", 2)];
+    const report = await buildReport(SELLER, "testnet", {
+      now: () => T0 + 3 * DAY,
+      fetchPayments: async () => ({ payments, operationsScanned: 4, pages: 1, truncated: false, accountExists: true }),
+      fetchFunder: async (payer) => (payer === "P1" ? "F1" : undefined),
+    });
+    expect(report.views.raw.entities).toBe(2);
+    expect(report.views.withoutHighRisk.entities).toBe(2);
+    expect(report.views.independent.entities).toBe(1);
+    expect(report.unverified).toEqual({ payers: 1, payments: 2 });
+    expect(report.verdict).toContain("1 paying address could not be traced to a funding source");
   });
 
   it("reports a missing account and an empty history without throwing", async () => {

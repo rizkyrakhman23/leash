@@ -51,7 +51,7 @@
   <div id="daily"></div>
 
   <h2>Sellers</h2>
-  <p class="note">"Independent" merges payers that were first funded by the same account and drops payers that are the seller or were funded by the seller. "Returned" means paid at least twice, on at least two UTC days.</p>
+  <p class="note">"Independent" counts only payers whose USDC we traced to an account other than the seller, and merges payers that were first funded by the same account. Payers we could not trace are listed as "Untraced" and are not counted as independent, so "Independent" is a lower bound. "Returned" means paid at least twice, on at least two UTC days.</p>
   <div class="wrap"><table id="sellers"></table></div>
 
   <h2>Put your own number in your README</h2>
@@ -68,6 +68,7 @@
     <li>Source: every fee-bump transaction whose fee was paid by the <b>Built on Stellar (OpenZeppelin Channels)</b> facilitator on mainnet, read from public Horizon. A settlement counts when it is one successful contract call moving one amount of Circle USDC from a payer to a different address.</li>
     <li>Other facilitators, and payments made without a facilitator, are not included. This is not all of x402 on Stellar.</li>
     <li>"Self-generated" signals (payer is the seller, payer funded by the seller, shared funder) are heuristics. They suggest, they do not prove. A seller testing its own API looks the same.</li>
+    <li>A payer counts as independent only when its USDC is traced to an account other than the seller. Untraced payers are shown apart, and exchanges or wallets that fund many users from one account can merge independent buyers, so the independent count is a lower bound. How often these signals are wrong has not been measured: there is no labelled set of real buyers to measure against.</li>
     <li>Funders are looked up for the 30 biggest payers of each seller. Amounts are tiny, and many payers are likely developers testing endpoints.</li>
     <li>Built by Leash. Code and full method: <a href="https://github.com/rizkyrakhman23/leash">github.com/rizkyrakhman23/leash</a>.</li>
   </ul>
@@ -95,7 +96,9 @@ function render(data, history) {
     card("Settlements", int(t.payments), `${usd(t.volumeUsd)} in USDC to ${int(t.sellers)} sellers from ${int(t.payingAddresses)} paying addresses.`),
     card("Sellers with at most one independent buyer", `${single} <span class="note">of ${t.sellers}</span>`, `${b.one} have exactly one, ${b.none} have none once seller-linked payers are removed.`, "amber"),
     card("Sellers with several buyers who keep one", `${t.ofThoseWithAReturningBuyer} <span class="note">of ${t.sellersWithSeveralIndependentBuyers}</span>`, `Sellers with two or more independent buyers, where at least one came back on another day.`, "green"),
-    card("Payments that look self-generated", `${t.paymentsFromHighRiskPct}%`, `${int(t.paymentsFromHighRiskPayers)} of ${int(t.payments)} come from the seller itself or accounts it funded.`, "red"),
+    card("Payments that look self-generated", `${t.paymentsFromHighRiskPct}%`, `${int(t.paymentsFromHighRiskPayers)} of ${int(t.payments)} come from the seller itself or accounts it funded.` +
+      (t.highRiskTopSeller ? ` ${int(t.highRiskTopSeller.payments)} of them (${t.highRiskTopSeller.shareOfSelfGeneratedPct}%) go to one seller; at the other sellers the share is ${t.highRiskTopSeller.selfGeneratedPctAtOtherSellers}%.` : ""), "red"),
+    ...(t.unverifiedPayers !== undefined ? [card("Payments from payers we could not trace", `${t.paymentsFromUnverifiedPct}%`, `${int(t.paymentsFromUnverifiedPayers)} payments from ${int(t.unverifiedPayers)} payers whose USDC source we could not find. They are not counted as independent.`, "amber")] : []),
   ].join("");
 
   const days = data.daily.slice(-90);
@@ -108,12 +111,12 @@ function render(data, history) {
   const rows = data.sellers.map((s) => `<tr>
     <td class="mono"><a href="https://stellar.expert/explorer/public/account/${esc(s.seller)}" title="${esc(s.seller)}">${esc(short(s.seller))}</a></td>
     <td class="num">${int(s.payments)}</td><td class="num">${usd(s.revenueUsd)}</td><td class="num">${s.payingAddresses}</td>
-    <td class="num">${s.independentEntities}</td><td class="num">${s.independentRepeat}</td>
+    <td class="num">${s.independentEntities}</td><td class="num">${s.independentRepeat}</td><td class="num">${s.unverifiedPayers ?? ""}</td>
     <td class="num ${s.paymentsFromHighRisk ? "red" : ""}">${s.payments ? Math.round((100 * s.paymentsFromHighRisk) / s.payments) : 0}%</td>
     <td class="num">${s.topPayerSharePct}%</td><td class="day">${esc(s.lastDay)}</td>
     <td><img alt="badge" loading="lazy" src="badge/${esc(s.seller)}.svg" height="20"></td></tr>`);
   document.getElementById("sellers").innerHTML =
-    `<tr><th>Seller</th><th class="num">Settlements</th><th class="num">USDC</th><th class="num">Payers</th><th class="num">Independent</th><th class="num">Returned</th><th class="num">Self-made</th><th class="num">Top payer</th><th>Last day</th><th>Badge</th></tr>` + rows.join("");
+    `<tr><th>Seller</th><th class="num">Settlements</th><th class="num">USDC</th><th class="num">Payers</th><th class="num">Independent</th><th class="num">Returned</th><th class="num">Untraced</th><th class="num">Self-made</th><th class="num">Top payer</th><th>Last day</th><th>Badge</th></tr>` + rows.join("");
 
   document.getElementById("history").innerHTML =
     `<tr><th>Snapshot</th><th class="num">Settlements</th><th class="num">Sellers</th><th class="num">At most one independent buyer</th><th class="num">Keep a returning buyer</th><th class="num">Self-generated</th></tr>` +

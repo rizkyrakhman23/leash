@@ -6,7 +6,8 @@ export type FlagCode =
   | "FUNDED_BY_SELLER"
   | "SAME_FUNDER_CLUSTER"
   | "CONCENTRATED_REVENUE"
-  | "SINGLE_BURST";
+  | "SINGLE_BURST"
+  | "FUNDING_UNKNOWN";
 
 export type FlagSeverity = "high" | "medium" | "low";
 
@@ -28,6 +29,12 @@ export interface PayerAssessment {
   flags: Flag[];
   /** False when any high-severity flag is present. */
   organic: boolean;
+  /**
+   * True when the payer is organic and its USDC was traced to an account other than the
+   * seller. Only verified payers count as independent buyers: a payer we could not trace is
+   * reported apart, never assumed independent.
+   */
+  verified: boolean;
 }
 
 export interface Cluster {
@@ -128,6 +135,13 @@ export function assessPayers(
         detail: `This payer is ${Math.round((usd / totalUsd) * 100)}% of the seller's revenue.`,
       });
     }
+    if (funder === undefined && payer !== payTo) {
+      flags.push({
+        code: "FUNDING_UNKNOWN",
+        severity: "low",
+        detail: "We could not trace where this payer's USDC came from, so it is not counted as an independent buyer.",
+      });
+    }
     if (list.length >= 3 && sorted[sorted.length - 1].ts - sorted[0].ts < HOUR_MS) {
       flags.push({
         code: "SINGLE_BURST",
@@ -136,6 +150,7 @@ export function assessPayers(
       });
     }
 
+    const organic = !flags.some((f) => f.severity === "high");
     result.push({
       payer,
       payments: list.length,
@@ -146,7 +161,8 @@ export function assessPayers(
       funder,
       entityId,
       flags,
-      organic: !flags.some((f) => f.severity === "high"),
+      organic,
+      verified: organic && funder !== undefined,
     });
     const members = entities.get(entityId);
     if (members) {

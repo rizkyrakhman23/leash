@@ -25,6 +25,19 @@ Another entry in this hackathon, [`stellar-x402-tracker`](https://github.com/cha
 
 Activity is concentrated: the three busiest sellers account for 3,284 of the 4,416 payments (74%).
 
+## Update, 23 Dec 2026: a stricter count of independent buyers
+
+A review pointed out that a payer whose funding we could not trace was counted as independent. It no longer is. A payer now counts as independent only when its USDC is traced to an account other than the seller; untraced payers are reported apart (signal `FUNDING_UNKNOWN`), so the independent count is a lower bound. Rerun on the same settlements (4,420 payments, $12.92, to 23 Dec):
+
+| | 22 Dec rule | 23 Dec rule |
+|---|---:|---:|
+| Sellers with at most one independent buyer | 29 of 45 | 33 of 45 |
+| Sellers with several independent buyers that keep one | 12 of 16 | 9 of 12 |
+| Independent buyer-seller pairs, of which returned | 71, 27 | 42, 22 |
+| Payments from payers we could not trace | counted as independent | 207 (4.7%), from 26 payers |
+
+The self-generated share is unchanged at 39%, and it hinges on one seller: 1,357 of the 1,723 self-generated payments went to a single seller, which only ever paid itself. At the other 44 sellers the share is 11.9%. The live page now shows both numbers.
+
 ## What this does not show
 
 - **It is not all of x402 on Stellar.** One facilitator only. Other facilitators, and payments made without a facilitator, are missing.

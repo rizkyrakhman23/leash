@@ -87,11 +87,14 @@ interface SellerRow {
   rawRepeat: number;
   highRiskPayers: number;
   paymentsFromHighRisk: number;
+  unverifiedPayers: number;
+  paymentsFromUnverified: number;
   topPayerSharePct: number;
   firstDay: string;
   lastDay: string;
 }
 const sellers: SellerRow[] = [];
+const untracedPayers = new Set<string>();
 for (const [address, payments] of bySeller) {
   const r = await buildReport(address, "pubnet", {
     now: () => now,
@@ -105,6 +108,9 @@ for (const [address, payments] of bySeller) {
     },
   });
   const top = Math.max(...r.payers.map((p) => p.payments));
+  for (const p of r.payers) {
+    if (p.organic && !p.verified) untracedPayers.add(p.payer);
+  }
   sellers.push({
     seller: address,
     payments: r.scan.x402Payments,
@@ -115,6 +121,8 @@ for (const [address, payments] of bySeller) {
     rawRepeat: r.views.raw.repeatEntities,
     highRiskPayers: r.payers.filter((p) => !p.organic).length,
     paymentsFromHighRisk: r.payers.filter((p) => !p.organic).reduce((n, p) => n + p.payments, 0),
+    unverifiedPayers: r.unverified.payers,
+    paymentsFromUnverified: r.unverified.payments,
     topPayerSharePct: Math.round((100 * top) / r.scan.x402Payments),
     firstDay: new Date(r.scan.firstTs!).toISOString().slice(0, 10),
     lastDay: new Date(r.scan.lastTs!).toISOString().slice(0, 10),
@@ -128,6 +136,10 @@ sellers.sort((a, b) => b.payments - a.payments);
 const sum = (f: (s: SellerRow) => number) => sellers.reduce((n, s) => n + f(s), 0);
 const multi = sellers.filter((s) => s.independentEntities >= 2);
 const payments = sum((s) => s.payments);
+const pct = (part: number, whole: number) => (whole ? Math.round((1000 * part) / whole) / 10 : 0);
+// The self-generated share can hinge on one seller: say how much, and what is left without it.
+const highRiskTop = [...sellers].sort((a, b) => b.paymentsFromHighRisk - a.paymentsFromHighRisk)[0];
+const highRiskTotal = sum((s) => s.paymentsFromHighRisk);
 const totals = {
   payments,
   volumeUsd: Math.round(sum((s) => s.revenueUsd) * 100) / 100,
@@ -142,7 +154,18 @@ const totals = {
   sellersWithSeveralIndependentBuyers: multi.length,
   ofThoseWithAReturningBuyer: multi.filter((s) => s.independentRepeat > 0).length,
   paymentsFromHighRiskPayers: sum((s) => s.paymentsFromHighRisk),
-  paymentsFromHighRiskPct: payments ? Math.round((1000 * sum((s) => s.paymentsFromHighRisk)) / payments) / 10 : 0,
+  paymentsFromHighRiskPct: pct(highRiskTotal, payments),
+  highRiskTopSeller: highRiskTop && highRiskTop.paymentsFromHighRisk > 0
+    ? {
+        seller: highRiskTop.seller,
+        payments: highRiskTop.paymentsFromHighRisk,
+        shareOfSelfGeneratedPct: pct(highRiskTop.paymentsFromHighRisk, highRiskTotal),
+        selfGeneratedPctAtOtherSellers: pct(highRiskTotal - highRiskTop.paymentsFromHighRisk, payments - highRiskTop.payments),
+      }
+    : null,
+  paymentsFromUnverifiedPayers: sum((s) => s.paymentsFromUnverified),
+  paymentsFromUnverifiedPct: pct(sum((s) => s.paymentsFromUnverified), payments),
+  unverifiedPayers: untracedPayers.size,
   independentEntitySellerPairs: sum((s) => s.independentEntities),
   ofThoseReturned: sum((s) => s.independentRepeat),
   firstDay: rows.length ? new Date(rows[0][1]).toISOString().slice(0, 10) : null,

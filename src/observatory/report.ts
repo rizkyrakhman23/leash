@@ -36,6 +36,8 @@ export interface ObservatoryReport {
   /** Same analytics engine the seller dashboard uses, fed with on-chain data. */
   metrics: Metrics;
   views: { raw: RepeatView; withoutHighRisk: RepeatView; independent: RepeatView };
+  /** Payers with no high-risk signal whose funding we could not trace: not counted as independent. */
+  unverified: { payers: number; payments: number };
   payers: (PayerAssessment & { txExample?: string })[];
   clusters: Cluster[];
   verdict: string;
@@ -134,6 +136,9 @@ export async function buildReport(
 
   const assessment = assessPayers(x402, funders, address);
   const organic = new Set(assessment.payers.filter((p) => p.organic).map((p) => p.payer));
+  const verified = new Set(assessment.payers.filter((p) => p.verified).map((p) => p.payer));
+  const untraced = assessment.payers.filter((p) => p.organic && !p.verified);
+  const unverified = { payers: untraced.length, payments: untraced.reduce((n, p) => n + p.payments, 0) };
   const entityOf = new Map(assessment.payers.map((p) => [p.payer, p.entityId] as const));
 
   const opts = { nowMs: now, includeSimulated: false, days: 14 };
@@ -142,23 +147,26 @@ export async function buildReport(
     toEvents(x402.filter((p) => organic.has(p.payer)), address, network, (p) => p.payer),
     opts,
   );
-  // Independent view: payers sharing a funder collapse into one entity, so a
-  // repeat means one operator came back on more than one day.
+  // Independent view: only payers whose funding was traced to someone other than the
+  // seller, and payers sharing a funder collapse into one entity, so a repeat means one
+  // operator came back on more than one day.
   const indepMetrics = computeMetrics(
-    toEvents(x402.filter((p) => organic.has(p.payer)), address, network, (p) => entityOf.get(p.payer) ?? p.payer),
+    toEvents(x402.filter((p) => verified.has(p.payer)), address, network, (p) => entityOf.get(p.payer) ?? p.payer),
     opts,
   );
 
   const raw = view("Raw: every paying address counts", rawMetrics);
   const withoutHighRisk = view("Without payers flagged high risk", cleanMetrics);
-  const independent = view("Independent entities (shared funders merged)", indepMetrics);
+  const independent = view("Independent entities (funding traced, shared funders merged)", indepMetrics);
 
   const times = x402.map((p) => p.ts);
-  const verdict = buildVerdict({ raw, withoutHighRisk, independent, payments: x402.length, accountExists: scan.accountExists, clusters: assessment.clusters.length });
+  const verdict = buildVerdict({ raw, withoutHighRisk, independent, unverified: unverified.payers, payments: x402.length, accountExists: scan.accountExists });
 
   const caveats = [
     "Signals are heuristics from public chain data. They suggest, they do not prove.",
     "An x402 payment is recognised by its shape: one contract call, one USDC transfer, fees paid by a third party (not the payer and not the seller). The facilitator is not verified here, so the count can include transfers that are not x402 and from facilitators we cannot identify. See the mainnet report for a stricter, facilitator-verified count.",
+    "A payer counts as independent only when its USDC is traced to an account other than the seller. Payers we cannot trace are reported apart, so the independent figure is a lower bound.",
+    "Exchanges and wallets fund many users from one account, so merging payers that share a funder can also undercount independent buyers.",
     "Funders are only looked up for the 30 biggest payers.",
   ];
   if (scan.truncated) {
@@ -192,6 +200,7 @@ export async function buildReport(
     },
     metrics: rawMetrics,
     views: { raw, withoutHighRisk, independent },
+    unverified,
     payers: assessment.payers.map((p) => ({ ...p, txExample: example.get(p.payer) })),
     clusters: assessment.clusters,
     verdict,
@@ -203,9 +212,9 @@ function buildVerdict(a: {
   raw: RepeatView;
   withoutHighRisk: RepeatView;
   independent: RepeatView;
+  unverified: number;
   payments: number;
   accountExists: boolean;
-  clusters: number;
 }): string {
   if (!a.accountExists) {
     return "This account does not exist on the selected network.";
@@ -218,11 +227,16 @@ function buildVerdict(a: {
   ];
   if (a.independent.entities < a.raw.entities) {
     parts.push(
-      `They collapse into ${a.independent.entities} independent ${a.independent.entities === 1 ? "entity" : "entities"} once shared funders are merged, and ${a.independent.repeatEntities} of them came back on another day (${a.independent.repeatRatePct}%).`,
+      `They count as ${a.independent.entities} independent ${a.independent.entities === 1 ? "entity" : "entities"} (funding traced to someone other than the seller, payers with a shared funder merged), and ${a.independent.repeatEntities} of them came back on another day (${a.independent.repeatRatePct}%).`,
     );
   } else {
     parts.push(
       `${a.independent.repeatEntities} of ${a.independent.entities} independent entities came back on another day (${a.independent.repeatRatePct}%).`,
+    );
+  }
+  if (a.unverified > 0) {
+    parts.push(
+      `${a.unverified} paying ${a.unverified === 1 ? "address" : "addresses"} could not be traced to a funding source and ${a.unverified === 1 ? "is" : "are"} not counted as independent.`,
     );
   }
   if (a.withoutHighRisk.entities < a.raw.entities) {

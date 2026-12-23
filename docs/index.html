@@ -235,8 +235,8 @@
         <article class="claim">
           <h3>Who really pays x402 sellers on Stellar mainnet</h3>
           <div>
-            <p id="mainnet">Every x402 settlement of the Built on Stellar facilitator, read straight from the chain and recomputed every day. Of <span class="num" data-k="sellers">45</span> sellers, <span class="num" data-k="fewBuyers">29</span> have at most one independent buyer, and <span class="num" data-k="selfPct">39%</span> of all <span class="num" data-k="payments">4,419</span> payments came from the seller itself or wallets it funded. Where a seller has several independent buyers, <span class="num" data-k="returned">12 of 16</span> keep at least one that comes back on another day.</p>
-            <p class="stale" id="asof">Numbers as of 22 Dec 2026.</p>
+            <p id="mainnet">Every x402 settlement of the Built on Stellar facilitator, read straight from the chain and recomputed every day. In total, <span class="num" data-k="payments">4,420</span> payments worth <span class="num" data-k="volume">$12.92</span>: the market is real but still tiny. Of <span class="num" data-k="sellers">45</span> sellers, <span class="num" data-k="fewBuyers">33</span> have at most one independent buyer we can trace. <span class="num" data-k="selfPct">39%</span> of payments came from the seller itself or wallets it funded, but most of that is one seller: at the other sellers the share is <span class="num" data-k="selfOther">11.9%</span>. Where a seller has several independent buyers, <span class="num" data-k="returned">9 of 12</span> keep at least one that comes back on another day.</p>
+            <p class="stale" id="asof">Numbers as of 23 Dec 2026.</p>
             <ul class="proof">
               <li><a href="live/">The live report</a></li>
               <li><a href="observatory/">Check any seller in the Observatory</a></li>
@@ -321,6 +321,8 @@
         sellers: fmt(t.sellers),
         fewBuyers: fmt(s.none + s.one),
         selfPct: t.paymentsFromHighRiskPct + "%",
+        selfOther: t.highRiskTopSeller ? t.highRiskTopSeller.selfGeneratedPctAtOtherSellers + "%" : t.paymentsFromHighRiskPct + "%",
+        volume: "$" + t.volumeUsd.toFixed(2),
         payments: fmt(t.payments),
         returned: t.ofThoseWithAReturningBuyer + " of " + t.sellersWithSeveralIndependentBuyers,
       };
