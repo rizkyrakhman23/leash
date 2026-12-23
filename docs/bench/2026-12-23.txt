@@ -1,0 +1,33 @@
+# npm run bench (demo/bench.ts), Stellar testnet, 23 Dec 2026, 08:05 to 08:09 UTC. Every link is a testnet transaction.
+Leash benchmark on Stellar testnet: 5 counted buys per agent of a $0.001 item.
+Setting up: accounts, a test dollar, a vault, a local seller and facilitator...
+x402 only
+  warm-up    9921 ms  payment https://stellar.expert/explorer/testnet/tx/29912fb523daae9c6304e2b0c8cbe84e5e83e225ae214297e957c6336c7f3c7a
+  buy 1      9281 ms  payment https://stellar.expert/explorer/testnet/tx/9cef45fd3712e383dbcba795819d32c2767a1c7421fe9e2cfc7924de1614c425
+  buy 2     10337 ms  payment https://stellar.expert/explorer/testnet/tx/c97581a8f32ce7ccdee7fc1f57c8ecb6ef2440cfb4db9ca36a3b521c876d4663
+  buy 3      9356 ms  payment https://stellar.expert/explorer/testnet/tx/803daa6c6a338a69ed029003951aceab64246f54cebb43ffebeb2a926662b474
+  buy 4     10790 ms  payment https://stellar.expert/explorer/testnet/tx/b8cb75965fbafebb0144825ae925810beb41acd418b62f5ee33781f3ac12cf31
+  buy 5      9362 ms  payment https://stellar.expert/explorer/testnet/tx/fed5172e33fd0a7bfdcaa98c23eb5b6715a4668fc681fd3de7049411c2721327
+Leash
+  warm-up   10334 ms  payment https://stellar.expert/explorer/testnet/tx/d4629872034f8486414cda9565390dca281ec928afe80622765e1441ee515094
+  buy 1      9640 ms  payment https://stellar.expert/explorer/testnet/tx/6bdfee24e888b671629f205d4548c126673b43fb5ad9d15bca3a474e926f6c9b
+  buy 2     10833 ms  payment https://stellar.expert/explorer/testnet/tx/68c09dceb950ce69c0b883c757fa5568f7b55946dcbbcf3ae861deec5f56b704
+  buy 3     14623 ms  payment https://stellar.expert/explorer/testnet/tx/006d9b8975a2241b00a5e67f8936c1345c0b595efbe29400a2b8b71b9d29505a
+  buy 4     10111 ms  payment https://stellar.expert/explorer/testnet/tx/dcfedbaa154ba2c911f36504a2bb3db55da1f808780a0652e5380a9ddb2799a4
+  buy 5      9702 ms  payment https://stellar.expert/explorer/testnet/tx/2315eca8df77a641329562b9c95a617e95e10a1e1e4c0468ef318a008f9cec1d
+Leash+vault
+  warm-up   15227 ms  payment https://stellar.expert/explorer/testnet/tx/48ec5cb8c90732456ce8e26eac567cc5a05ab5f26bd2849b510d9bade89e52ff  draw https://stellar.expert/explorer/testnet/tx/e9ed10a0bd96436e7e28630056f4965ee01a789593dca962428c927a470bc128
+  buy 1     14478 ms  payment https://stellar.expert/explorer/testnet/tx/21db65403f2cb50262bd406e334feb5cf49726d1e8aafd214f5bcadfc51fa694  draw https://stellar.expert/explorer/testnet/tx/eb475d5899bfa612faa5e2b2b9a42d49e9ac44f8a57923f81c2f09efa98a9faf
+  buy 2     15142 ms  payment https://stellar.expert/explorer/testnet/tx/f70a9f5be7472eaeca140ab57683d9eba7f6a12b5ba7c31b71a3ecb8950fe28c  draw https://stellar.expert/explorer/testnet/tx/89ab9942ef8417aba3769299553d5b4ae58430beb4ce9adf171c9776afca576e
+  buy 3     14924 ms  payment https://stellar.expert/explorer/testnet/tx/c95023026c328cb32bd678779b2b8e852e1a58f9eb9025167559b8a77a5e00fe  draw https://stellar.expert/explorer/testnet/tx/be772b43afd837e826d92de628e4fe9ac336f9a57aac7c91b9ffa9f9f22cbb56
+  buy 4     15525 ms  payment https://stellar.expert/explorer/testnet/tx/76ea42e20a7056057fb8afaab567c2905ace2ae43ddfdff969512ec3a92c3442  draw https://stellar.expert/explorer/testnet/tx/5bf210d8fc93af9d850ecb434889db5daae7e7773b8106df8fc278b4d7ec2418
+  buy 5     14786 ms  payment https://stellar.expert/explorer/testnet/tx/13c53b1d05b16936bff26c07f5fcb037143c70212febf3af2a75d9731643ad4f  draw https://stellar.expert/explorer/testnet/tx/5471988a8087e227cf2ebf99b96372ff14310b5119a27df46e4dba2b8891007a
+Reading every fee back from Horizon...
+Results: 5 counted buys each, 2026-12-23 08:09 UTC
+  mode          median    max   tx per buy   median fee per buy, XLM
+  x402 only      9.36 s  10.79 s       1        0.0011653 payment (facilitator)
+  Leash         10.11 s  14.62 s       1        0.0011653 payment (facilitator)
+  Leash+vault   14.92 s  15.53 s       2        0.0011653 payment (facilitator) + 0.0008733 ($0.00010) draw (agent)
+  Leash's own decision per payment (every rule checked, ledger of 1,000 payments): median 179.4 µs.
+  XLM priced at 0.1134 USDC, the mid of the mainnet XLM/USDC order book now.
+Done in 264 s. Every link above is a Stellar testnet transaction.

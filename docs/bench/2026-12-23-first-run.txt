@@ -1,0 +1,35 @@
+# First run of npm run bench, Stellar testnet, 23 Dec 2026, 07:58 to 08:02 UTC. Every link is a testnet transaction.
+# Its last result line is wrong: the timed decision was refused at the host rule, so most rules never ran. The script now
+# times a decision that passes every rule and stops if it does not; see docs/bench/2026-12-23.txt for the corrected run.
+Leash benchmark on Stellar testnet: 5 counted buys per agent of a $0.001 item.
+Setting up: accounts, a test dollar, a vault, a local seller and facilitator...
+x402 only
+  warm-up   10097 ms  payment https://stellar.expert/explorer/testnet/tx/833e21373851a6b197d97c3d0f3399a48428e32d4b83862cbf91f03184b02928
+  buy 1      9691 ms  payment https://stellar.expert/explorer/testnet/tx/033cd90bf00811068cb7cab5239c617731b282241f71ebddbe5579f5bb6a1120
+  buy 2     10504 ms  payment https://stellar.expert/explorer/testnet/tx/54af62be992412d786f44aace07253d7f60cfcab805c4d9dc028ec8a5ddb9518
+  buy 3     10478 ms  payment https://stellar.expert/explorer/testnet/tx/24613b1c29309839e85efc376066e6efd863340c87f6602b93ab9391c28715e4
+  buy 4      9738 ms  payment https://stellar.expert/explorer/testnet/tx/31fa4a7da0e1a3815e0bdf67ef3ec1c0fe127d00a96f73427dd9cbafb21a90cb
+  buy 5     10329 ms  payment https://stellar.expert/explorer/testnet/tx/06981f078d3fcdda408f4acf84c4618a09f99088a452617983db4713af30102b
+Leash
+  warm-up    8807 ms  payment https://stellar.expert/explorer/testnet/tx/fd963b8f5deb82f820def52e1abd7dc4f13fa867be44edef535edadf9ed27ebf
+  buy 1     10032 ms  payment https://stellar.expert/explorer/testnet/tx/ba739bd0f25754f9180315abffd397c4843053881f30c4ec516effff82c214bf
+  buy 2     15804 ms  payment https://stellar.expert/explorer/testnet/tx/5f2bab257cf8cc2623291519d5421355c1abfb6dffb8b0772bce9f3310853041
+  buy 3      9918 ms  payment https://stellar.expert/explorer/testnet/tx/42e020065b6d318ba8111a50f7fc73fc308da6d85e93ad6cf42fa9a0fb75f169
+  buy 4      9754 ms  payment https://stellar.expert/explorer/testnet/tx/7367e5d56e0b67027d6e60fd4ae63ef1b1641403427ce419d62988571dc0865a
+  buy 5      9117 ms  payment https://stellar.expert/explorer/testnet/tx/85cd69f5c1833c231e9ce5deb11500328f4ebe1adbf44d9313161258f87da412
+Leash+vault
+  warm-up   15384 ms  payment https://stellar.expert/explorer/testnet/tx/6ccd9c1da2566c7df1cddf7597fb149445e570ce667aa81081a6807d1ef26c4c  draw https://stellar.expert/explorer/testnet/tx/2517aa3c7c823e8a5a046a9b809e7c14073a15e20c18ed81e160d88314ce7cc2
+  buy 1     15411 ms  payment https://stellar.expert/explorer/testnet/tx/cef57c8e2c673352d52af8cee4ecdd32e991f0be15f9c19468a9cdeeed183d71  draw https://stellar.expert/explorer/testnet/tx/2cd1a3a218361b097503bf6b34ea844424529bb9acb5bfd64e49fbca3b0f591d
+  buy 2     14467 ms  payment https://stellar.expert/explorer/testnet/tx/8c6c644ae673f68664996e6b27fe0d07d1b7750240e4da2a38fbb70773c3bda0  draw https://stellar.expert/explorer/testnet/tx/20f08020fa1530e4c90f5d3b748757938d1eacae3ab524fc6a2b610d8707a9ab
+  buy 3     15709 ms  payment https://stellar.expert/explorer/testnet/tx/5d1c55429b441eb4d024d42b362e4bd757c396b03df87c083e024c0fb7b26f31  draw https://stellar.expert/explorer/testnet/tx/caaf7c3d82a3fb0a905624da2043f235b11368ed7ac92881ff70a6e07a408610
+  buy 4     15097 ms  payment https://stellar.expert/explorer/testnet/tx/e31870fa93ce7dec786124f2a4f481c8d5fd19a5c5cce9c4c7c1cb18771aeba5  draw https://stellar.expert/explorer/testnet/tx/b3b0261fa34303d352a8ff708963ad8c8de153ee3b8bad1aa23cfab512a308d5
+  buy 5     14417 ms  payment https://stellar.expert/explorer/testnet/tx/44b5fba043e4d75a4692c447fb11e6f05e13b9155d2cc83d82690187de527fc6  draw https://stellar.expert/explorer/testnet/tx/89e88082deb7f6299e71d91452006015784cfc38fabf27c7ef2a3e2eede1c825
+Reading every fee back from Horizon...
+Results: 5 counted buys each, 2026-12-23 08:02 UTC
+  mode          median    max   tx per buy   median fee per buy, XLM
+  x402 only     10.33 s  10.50 s       1        0.0011653 payment (facilitator)
+  Leash          9.92 s  15.80 s       1        0.0011653 payment (facilitator)
+  Leash+vault   15.10 s  15.71 s       2        0.0011653 payment (facilitator) + 0.0008733 ($0.00010) draw (agent)
+  Leash's own decision per payment, offline, over a ledger of 1,000 events: median 1.6 µs.
+  XLM priced at 0.1135 USDC, the mid of the mainnet XLM/USDC order book now.
+Done in 262 s. Every link above is a Stellar testnet transaction.

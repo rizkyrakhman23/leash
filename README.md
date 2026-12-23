@@ -58,6 +58,8 @@ Environment variables: none for the commands above. The full testnet stack ([Qui
 - **Run** `npm install && npm run demo:vault`, then `npm test` and `npx tsc --noEmit`. Checked from a fresh clone on 23 Dec 2026.
 - **Open without installing**: the [Observatory](https://rizkyrakhman23.github.io/leash/observatory/), which reads public Horizon in your browser, and the [live mainnet report](https://rizkyrakhman23.github.io/leash/live/), updated every day.
 - **Contract IDs and transactions** (testnet): the USDC allowance vault `CARTTX2PFE4GIX2DSFDKPZIF5QKEYU5E6VZOLMLX24US4GSYTKZYETB3` and [its run](#on-chain-spend-limits-a-stolen-key-takes-at-most-the-daily-cap); the DEMOUSD vault and failed theft above; the Orbit Analyst account `GDP6PHYIQFIGG5NKIONS6CMAXGUHMPYFCQKEBS3YXGJM6ISGQAGN344O`; a payment recorded from the chain after the seller called it failed, [3cff3f4d](https://stellar.expert/explorer/testnet/tx/3cff3f4dfb043625234555465bebe17e9dd11266ba10c8557d112590b700079b); payments to APIs other teams run, [Encore402](https://stellar.expert/explorer/testnet/tx/9d1ab0bb93371652e1de891c87cd76b8ab6590d940411ab10f1ed3d731c15027) and [Pledge](https://stellar.expert/explorer/testnet/tx/8868e7aa6b84100d4651b07f022e54d15883ccaa6b418dd27cb349bef7968b04).
+- **Use it as a library**: in an empty folder, `npm install github:rizkyrakhman23/leash @stellar/stellar-sdk`, copy `node_modules/leash-x402-stellar/examples/first-decision.mjs` next to it and run it with `node`. Leash refuses a $0.50 call before anything is signed, with no network and no funded key. CI does the same with the packed library on every push.
+- **Cost per payment**: `npm run bench`, results in [What it costs per payment](#what-it-costs-per-payment).
 - **What is not done** is listed in [What is verified, and what is not](#what-is-verified-and-what-is-not).
 
 <a name="on-chain-spend-limits-even-a-stolen-key-cannot-overspend"></a>
@@ -91,6 +93,20 @@ The same flow with real testnet USDC ran on 22 Dec 2026 at 19:20 UTC (`npm run d
 After the run the vault held $1.89 and the agent wallet 0 USDC. The MCP server uses the vault too when `LEASH_VAULT_CONTRACT_ID` is set: through `leash_fetch` a $0.001 call was paid with its [vault draw](https://stellar.expert/explorer/testnet/tx/723ad44f1f8f7cf5482ff358fa0a47e996ce1305fe4f70f32b05e74c3c99324c) and [payment](https://stellar.expert/explorer/testnet/tx/dacfac852120916602b473859118278b119f18edeb1a9d81dafd13f1a6664aa6), and a $0.01 call was refused with the contract's daily-cap reason (`npx tsx scripts/mcp-smoke.mts <url>`).
 
 The contract keeps each agent's daily total in the agent's own record, so a draw on a new UTC day adds no storage entry and pays no new rent (test `a_new_day_adds_no_storage_entry`; each draw in the run above charged 0 rent). Its first version opened a new entry per agent per day, and the first draw of a day paid 5.69 XLM of testnet rent, so it was replaced. That history and every deployment are in the [contract README](contracts/allowance-vault/README.md).
+
+## What it costs per payment
+
+`npm run bench` (about four minutes on testnet, no keys) sets up the same world as `demo:vault` and has three agents buy the same $0.001 item, one buy at a time: the official x402 client with nothing in front of it, Leash in front of the same client, and Leash with the vault. Each agent makes one warm-up buy, then five that count. Each buy is timed from the call to the paid response, and the fee of every transaction is read back from Horizon. Run on 23 Dec 2026, 08:05 to 08:09 UTC ([full output, every transaction linked](docs/bench/2026-12-23.txt)):
+
+| Agent | Median time per buy | Slowest | Transactions per buy | Fee per buy |
+|---|---|---|---|---|
+| x402 only | 9.36 s | 10.79 s | 1 | 0.0011653 XLM, paid by the facilitator ([example](https://stellar.expert/explorer/testnet/tx/9cef45fd3712e383dbcba795819d32c2767a1c7421fe9e2cfc7924de1614c425)) |
+| Leash | 10.11 s | 14.62 s | 1 | the same |
+| Leash with the vault | 14.92 s | 15.53 s | 2 | the same, plus 0.0008733 XLM for the draw, paid by the agent ([example](https://stellar.expert/explorer/testnet/tx/eb475d5899bfa612faa5e2b2b9a42d49e9ac44f8a57923f81c2f09efa98a9faf)): about $0.0001 at 0.1134 USDC per XLM |
+
+- Leash's policy adds no time you can see next to the network. Its own decision, with every rule checked over a ledger of 1,000 payments, takes a median of 0.18 ms. The 0.75 s gap between the first two rows is network noise: the run before it, seven minutes earlier, had them the other way round, 10.33 s and 9.92 s ([output](docs/bench/2026-12-23-first-run.txt); its decision timing was measured wrong and is corrected above).
+- The vault costs one more transaction per payment: one more ledger, about 5.5 s, and 0.00087 XLM.
+- Five buys per row is a small sample. Testnet resource prices are not mainnet's and moved a lot on 22 Dec ([docs/THIRD_PARTY.md](docs/THIRD_PARTY.md)), so read the fees as the size of the cost, not a quote.
 
 ## The policy and the solvency rule
 
@@ -182,9 +198,19 @@ With `FACILITATOR_URL` unset, `demo:seller` runs the official `@x402/stellar` fa
   "env": { "LEASH_AGENT_SECRET": "S...", "STELLAR_NETWORK": "stellar:testnet" } } } }
 ```
 
+From a clone, as above. After installing the package, the same server is the `leash-mcp` command: `"command": "npx", "args": ["leash-mcp"]`.
+
 Tools: `leash_fetch` (pay if the policy allows, otherwise return the exact rule that blocked it), `leash_status`, `observatory_report`. The secret stays in the server process and is never shown to the model. The default policy is deliberately tight: $0.05 per payment and $0.50 per day.
 
 ## Library usage
+
+Not on npm. Install it from GitHub, which builds `dist/` on install, or from a tarball made with `npm pack` in a clone:
+
+```bash
+npm install github:rizkyrakhman23/leash @stellar/stellar-sdk
+```
+
+From an empty folder this took 320 s from a git URL (a local clone, the path npm also takes for GitHub) and 225 s from the tarball, on our laptop (a 4-thread AMD FX). npm 11.20 prints a warning that the package's `prepare` script is not on its allow list; it still ran the build. [`examples/first-decision.mjs`](examples/first-decision.mjs) is the first decision offline: a local API asks 0.50 USDC, the policy allows $0.10, and Leash refuses before signing. A real agent looks like this:
 
 ```ts
 import { createLeash, LeashDeniedError, JsonlStore } from "leash-x402-stellar";

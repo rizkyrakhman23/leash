@@ -24,7 +24,12 @@ and the seller is paid once.
 ```bash
 npm test              # 157 tests, offline, no keys
 npx tsc --noEmit      # type check of src, demo, scripts and test
+npm run build         # the library, src to dist (also run by npm install, through prepare)
+npm run bench         # cost and latency per payment on testnet, about four minutes, no keys
 ```
+
+`examples/first-decision.mjs` runs against the built package with no network; CI packs the library,
+installs it in an empty project and runs that example on every push.
 
 The contract has its own tests, which need Rust: `cd contracts/allowance-vault && cargo test`
 (14 tests). Rebuilding the wasm needs the Stellar CLI (`stellar contract build`); the committed
@@ -51,7 +56,9 @@ or paste a secret into code, docs or a commit message.
 | `src/orbit/` | Orbit Analyst, the self-funding agent. |
 | `src/mcp/` | The MCP server (`npm run mcp`). |
 | `contracts/allowance-vault/` | The Soroban contract (Rust), its tests and the built wasm. |
-| `demo/` | Runnable demos. The comment at the top of each file says what it needs. |
+| `demo/` | Runnable demos and the benchmark. The comment at the top of each file says what it needs; `demo/testnet-kit.ts` holds the shared testnet helpers. |
+| `examples/` | Code for people who install the package. |
+| `docs/bench/` | Benchmark runs, with every transaction linked. |
 | `scripts/` | Testnet setup, the site build, the daily mainnet report. |
 | `docs/` | The GitHub Pages site and the mainnet report. |
 

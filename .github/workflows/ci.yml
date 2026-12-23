@@ -15,3 +15,11 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm test
+      - name: Install the packed library in an empty project and run the example
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/empty" && cd "$RUNNER_TEMP/empty"
+          npm init -y > /dev/null
+          npm install "$RUNNER_TEMP"/leash-x402-stellar-*.tgz @stellar/stellar-sdk --no-audit --no-fund
+          cp node_modules/leash-x402-stellar/examples/first-decision.mjs .
+          node first-decision.mjs
