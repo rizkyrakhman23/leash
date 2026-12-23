@@ -45,7 +45,7 @@ What is verified on testnet: ledger revenue equals the on-chain balance change; 
 - Repository: https://github.com/rizkyrakhman23/leash
 - Video: https://youtu.be/6ol0CFbWvDg
 - Live demo: https://rizkyrakhman23.github.io/leash/observatory/ (static page, runs in the browser against public Horizon, mainnet and testnet; paste any x402 seller address or click an example)
-- USDC vault wired into Leash (testnet): `CBFPTQWVSATOCVCZHOSG3LBUKX6PPKU4SHUBLX4EGCDU77LSKG4LP5SD`; refused-by-contract run and tx links: https://github.com/rizkyrakhman23/leash#on-chain-spend-limits-even-a-stolen-key-cannot-overspend
+- USDC vault wired into Leash (testnet): `CARTTX2PFE4GIX2DSFDKPZIF5QKEYU5E6VZOLMLX24US4GSYTKZYETB3` (second deployment, one storage record per agent; the first, `CBFPTQWVSATOCVCZHOSG3LBUKX6PPKU4SHUBLX4EGCDU77LSKG4LP5SD`, created a new entry per agent per day and was emptied on 22 Dec 2026); refused-by-contract run and tx links: https://github.com/rizkyrakhman23/leash#on-chain-spend-limits-even-a-stolen-key-cannot-overspend
 - First vault (testnet XLM): `CCZHB7GT7FCVS7EX2IHLW5WVCJMZND6A3C4KOENGIPYQZOAV5K5CLDB2`; example txs: https://stellar.expert/explorer/testnet/tx/7c12593f426ec4df30989e6bbe9190166f4f45f78d22693dc21eeb10f24adc83 and https://stellar.expert/explorer/testnet/tx/a6e612785ba1d68ce9cc2d0456ad8b686eb22ec407a52cea9f94a1cce4897b58
 - Orbit Analyst address: `GDP6PHYIQFIGG5NKIONS6CMAXGUHMPYFCQKEBS3YXGJM6ISGQAGN344O` (testnet)
 - Demo seller address: `GBIJ27JR4P2SNCLN55UA2XWWMTHM6YMUWGRXBLQ5B57QQGJCS3EVVYVF` (testnet)

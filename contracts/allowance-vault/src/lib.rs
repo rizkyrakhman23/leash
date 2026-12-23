@@ -4,6 +4,11 @@
 //! treasury. The owner deposits one token (the USDC SAC) and configures a
 //! per-draw maximum and a UTC-daily cap per agent. Agents can only draw to
 //! themselves. Unaudited, testnet only.
+//!
+//! Storage: the instance (owner, token) and one persistent record per agent.
+//! The day's running total lives in that record, so drawing never creates a
+//! new entry. Every new entry pays rent up front; on testnet a new entry per
+//! agent per day cost 5.69 XLM (first version, 22 Dec 2026).
 
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, symbol_short, token, Address, Env,
@@ -20,7 +25,6 @@ pub enum DataKey {
     Owner,
     Token,
     Agent(Address),
-    Spent(Address, u64),
 }
 
 #[contracttype]
@@ -29,6 +33,10 @@ pub struct AgentConfig {
     pub active: bool,
     pub per_draw_max: i128,
     pub daily_cap: i128,
+    /// UTC day (ledger seconds / 86,400) that `spent` belongs to.
+    pub day: u64,
+    /// Amount drawn on `day`.
+    pub spent: i128,
 }
 
 #[contracterror]
@@ -126,12 +134,19 @@ impl AllowanceVault {
         if per_draw_max <= 0 || daily_cap <= 0 || per_draw_max > daily_cap {
             return Err(Error::InvalidAmount);
         }
+        let key = DataKey::Agent(agent.clone());
+        // Changing caps keeps what the agent already drew today.
+        let (day, spent) = match env.storage().persistent().get::<_, AgentConfig>(&key) {
+            Some(existing) => (existing.day, existing.spent),
+            None => (day_index(&env), 0),
+        };
         let config = AgentConfig {
             active: true,
             per_draw_max,
             daily_cap,
+            day,
+            spent,
         };
-        let key = DataKey::Agent(agent.clone());
         env.storage().persistent().set(&key, &config);
         env.storage()
             .persistent()
@@ -171,10 +186,11 @@ impl AllowanceVault {
         agent.require_auth();
         let token_addr = token_address(&env)?;
 
-        let config: AgentConfig = env
+        let key = DataKey::Agent(agent.clone());
+        let mut config: AgentConfig = env
             .storage()
             .persistent()
-            .get(&DataKey::Agent(agent.clone()))
+            .get(&key)
             .ok_or(Error::AgentNotActive)?;
         if !config.active {
             return Err(Error::AgentNotActive);
@@ -184,8 +200,7 @@ impl AllowanceVault {
         }
 
         let today = day_index(&env);
-        let spent_key = DataKey::Spent(agent.clone(), today);
-        let spent: i128 = env.storage().persistent().get(&spent_key).unwrap_or(0);
+        let spent = if config.day == today { config.spent } else { 0 };
         let new_spent = spent
             .checked_add(amount)
             .ok_or(Error::InvalidAmount)?;
@@ -200,11 +215,14 @@ impl AllowanceVault {
 
         // Record the spend before transferring, so a failed transfer cannot
         // be retried against an unrecorded allowance. The whole invocation
-        // is atomic on-chain either way.
-        env.storage().persistent().set(&spent_key, &new_spent);
+        // is atomic on-chain either way. This updates the agent's existing
+        // record: same size, so no new rent unless its TTL needs topping up.
+        config.day = today;
+        config.spent = new_spent;
+        env.storage().persistent().set(&key, &config);
         env.storage()
             .persistent()
-            .extend_ttl(&spent_key, TTL_THRESHOLD, TTL_EXTEND);
+            .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
 
         client.transfer(&env.current_contract_address(), &agent, &amount);
         extend_instance_ttl(&env);
@@ -218,8 +236,11 @@ impl AllowanceVault {
     }
 
     pub fn spent_today(env: Env, agent: Address) -> i128 {
-        let key = DataKey::Spent(agent, day_index(&env));
-        env.storage().persistent().get(&key).unwrap_or(0)
+        let config: Option<AgentConfig> = env.storage().persistent().get(&DataKey::Agent(agent));
+        match config {
+            Some(c) if c.day == day_index(&env) => c.spent,
+            _ => 0,
+        }
     }
 
     pub fn balance(env: Env) -> i128 {

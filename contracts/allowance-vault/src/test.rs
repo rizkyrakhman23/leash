@@ -2,7 +2,9 @@
 
 use soroban_sdk::{
     testutils::{Address as _, Ledger},
-    token, Address, Env,
+    token,
+    xdr::{LedgerEntryData, ScAddress},
+    Address, Env,
 };
 
 use crate::{AllowanceVault, AllowanceVaultClient, Error};
@@ -114,6 +116,54 @@ fn cap_resets_next_utc_day() {
     assert_eq!(fixture.client.spent_today(&fixture.agent), 0);
     fixture.client.draw(&fixture.agent, &(UNIT / 2));
     assert_eq!(fixture.client.spent_today(&fixture.agent), UNIT / 2);
+}
+
+/// Storage entries the vault contract itself holds: its instance plus its records.
+fn vault_entries(fixture: &Fixture) -> usize {
+    let vault = ScAddress::from(&fixture.client.address);
+    fixture
+        .env
+        .to_ledger_snapshot()
+        .entries()
+        .into_iter()
+        .filter(|(_, (entry, _))| match &entry.data {
+            LedgerEntryData::ContractData(data) => data.contract == vault,
+            _ => false,
+        })
+        .count()
+}
+
+#[test]
+fn a_new_day_adds_no_storage_entry() {
+    // Every new storage entry pays rent up front. On testnet, a new entry
+    // per agent per day cost 5.69 XLM. The day's total lives in the agent's
+    // own record, so a draw on a new UTC day writes no new entry.
+    let fixture = funded();
+    fixture.client.draw(&fixture.agent, &(UNIT / 4));
+    let after_day_one = vault_entries(&fixture);
+
+    fixture.env.ledger().with_mut(|info| {
+        info.timestamp += 86_400;
+    });
+    fixture.client.draw(&fixture.agent, &(UNIT / 4));
+    assert_eq!(vault_entries(&fixture), after_day_one);
+    assert_eq!(fixture.client.spent_today(&fixture.agent), UNIT / 4);
+}
+
+#[test]
+fn changing_caps_keeps_todays_spend() {
+    let fixture = funded();
+    fixture.client.draw(&fixture.agent, &(UNIT / 2));
+    fixture
+        .client
+        .set_agent(&fixture.agent, &(UNIT / 2), &(UNIT * 3 / 4));
+    assert_eq!(fixture.client.spent_today(&fixture.agent), UNIT / 2);
+    assert_eq!(
+        fixture.client.try_draw(&fixture.agent, &(UNIT / 2)),
+        Err(Ok(Error::OverDailyCap))
+    );
+    fixture.client.draw(&fixture.agent, &(UNIT / 4));
+    assert_eq!(fixture.client.spent_today(&fixture.agent), UNIT * 3 / 4);
 }
 
 #[test]

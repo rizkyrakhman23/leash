@@ -170,16 +170,16 @@
         <article class="receipt" aria-label="A real run of an agent paying through the Leash vault on Stellar testnet">
           <header>
             <strong>Vault run, Stellar testnet</strong>
-            <span>22 Dec 2026. Agent capped at $0.10 a draw, $0.12 a day.</span>
+            <span>22 Dec 2026, 19:20 UTC. Agent capped at $0.10 a draw, $0.12 a day.</span>
           </header>
           <ol>
             <li>
               <div class="row"><span class="what">Buy $0.01</span><span class="stamp paid">Paid</span></div>
-              <div class="detail"><a href="https://stellar.expert/explorer/testnet/tx/4f40ddecef3df55f9f7c5a200792a3e75e4f89b59a6c3eab0313885ef99944c7">draw 4f40ddec</a>, <a href="https://stellar.expert/explorer/testnet/tx/e03b9e1f0079c56d263a04b0db3f5b7edbe35a070800e7382db6e2331e496300">payment e03b9e1f</a></div>
+              <div class="detail"><a href="https://stellar.expert/explorer/testnet/tx/cfac1b0150f96f98c8afa7df5049ffb1381755473565059d12b9af6bb79ee2ae">draw cfac1b01</a>, <a href="https://stellar.expert/explorer/testnet/tx/b673e44815b6def1a34dc4d05ae09a89beb0e752427ab1ffa02d399afa912e0e">payment b673e448</a></div>
             </li>
             <li>
               <div class="row"><span class="what">Buy $0.05</span><span class="stamp paid">Paid</span></div>
-              <div class="detail"><a href="https://stellar.expert/explorer/testnet/tx/468100d79dbfe4038943007afe0e4b03cda22a4b19e58578c758e27370dd93a8">draw 468100d7</a>, <a href="https://stellar.expert/explorer/testnet/tx/b44316b3ad8b624cf72ea7ceacf932b66247b0854eaf8b95bf3b93aad3b4e39d">payment b44316b3</a></div>
+              <div class="detail"><a href="https://stellar.expert/explorer/testnet/tx/016ca9e7bbd88f8deaedccccb47adb5b9c140f0a32bd90ebb36410c1b107eb0e">draw 016ca9e7</a>, <a href="https://stellar.expert/explorer/testnet/tx/2b5f2dbe3f9b21264904906c6afe53f47573f3bc558c0a3536c11115a7392cf3">payment 2b5f2dbe</a></div>
             </li>
             <li>
               <div class="row"><span class="what">Buy $0.75</span><span class="stamp refused">Refused</span></div>
@@ -187,7 +187,7 @@
             </li>
             <li>
               <div class="row"><span class="what">Buy $0.05</span><span class="stamp paid">Paid</span></div>
-              <div class="detail"><a href="https://stellar.expert/explorer/testnet/tx/1c89dc4680068dc586d3f0faed6b9e650926c281e13823c831a948c56570f4e8">draw 1c89dc46</a>, <a href="https://stellar.expert/explorer/testnet/tx/3a942da13699f4fadc5715175af1bfae907c630543edcca7fcac421fbce9a38d">payment 3a942da1</a></div>
+              <div class="detail"><a href="https://stellar.expert/explorer/testnet/tx/2ff638ee788fdc596f02e0bb3e64eca53706dcded10aafdae68b9d218b343239">draw 2ff638ee</a>, <a href="https://stellar.expert/explorer/testnet/tx/49c7356055689ce0a8feb5a29f28190b4b6a1be9209ff6bf1845be3f6e548042">payment 49c73560</a></div>
             </li>
             <li>
               <div class="row"><span class="what">Buy $0.05</span><span class="stamp refused">Refused</span></div>
@@ -211,10 +211,10 @@
         <article class="claim">
           <h3>A limit that a stolen key cannot break</h3>
           <div>
-            <p>The agent's wallet holds no USDC. Each payment the policy allows is first drawn from a Soroban allowance vault, and the contract enforces the per-draw and daily caps itself. Code that skips Leash finds an empty wallet, as the last line of the receipt shows.</p>
+            <p>The agent's wallet holds no USDC. Each payment the policy allows is first drawn from a Soroban allowance vault, and the contract enforces the per-draw and daily caps itself. Code that skips Leash finds an empty wallet, as the last line of the receipt shows. A draw only updates the agent's own record in the contract, so a new day adds no storage: the three draws on the receipt each paid 0 rent.</p>
             <ul class="proof">
-              <li><a href="https://stellar.expert/explorer/testnet/contract/CBFPTQWVSATOCVCZHOSG3LBUKX6PPKU4SHUBLX4EGCDU77LSKG4LP5SD">The vault contract</a></li>
-              <li><a href="https://github.com/rizkyrakhman23/leash/tree/main/contracts/allowance-vault">Contract source and its 12 tests</a></li>
+              <li><a href="https://stellar.expert/explorer/testnet/contract/CARTTX2PFE4GIX2DSFDKPZIF5QKEYU5E6VZOLMLX24US4GSYTKZYETB3">The vault contract</a></li>
+              <li><a href="https://github.com/rizkyrakhman23/leash/tree/main/contracts/allowance-vault">Contract source and its 14 tests</a></li>
               <li><a href="https://github.com/rizkyrakhman23/leash#on-chain-spend-limits-even-a-stolen-key-cannot-overspend">The full run</a></li>
             </ul>
           </div>
@@ -223,7 +223,7 @@
         <article class="claim">
           <h3>It pays APIs that other teams run</h3>
           <div>
-            <p>A second agent on the same vault paid Encore402, a testnet API that another team hosts, twice at $0.01. Each payment was read back from the chain: payer, payee, exact amount and who paid the fee. A third call past its $0.02 daily cap was refused by the contract.</p>
+            <p>A second Leash agent paid Encore402, a testnet API that another team hosts, twice at $0.01. Each payment was read back from the chain: payer, payee, exact amount and who paid the fee. A third call past its $0.02 daily cap was refused by the contract.</p>
             <ul class="proof">
               <li><a href="https://stellar.expert/explorer/testnet/tx/7be675d00606d8907d4a8a58836179638d18d163e61eb47d5f6c2a7ac7ed8d22">First payment</a></li>
               <li><a href="https://stellar.expert/explorer/testnet/tx/9d1ab0bb93371652e1de891c87cd76b8ab6590d940411ab10f1ed3d731c15027">Second payment</a></li>
@@ -249,7 +249,7 @@
         <article class="claim">
           <h3>It keeps settling when the public facilitator refuses</h3>
           <div>
-            <p>On 22 Dec 2026 the fee of a standard x402 payment on testnet rose from 16,810 to 102,633 stroops while its size stayed the same, and the x402.org facilitator's 50,000-stroop ceiling refused every one. The Leash demo now runs the official facilitator itself, with a ceiling you set.</p>
+            <p>On 22 Dec 2026 the fee of a standard x402 payment on testnet rose from 16,810 to 102,633 stroops while its size stayed the same, and the x402.org facilitator's 50,000-stroop ceiling refused every one. By 19:20 UTC the fee was back to 16,683 and x402.org settled again. The Leash demo now runs the official facilitator itself, with a ceiling you set.</p>
             <ul class="proof">
               <li><a href="https://stellar.expert/explorer/testnet/tx/d08f9a6ee4793ccb992dd5248bc5819aac2a157dae162edba04deda022ec0b03">A payment settled at 93,339 stroops</a></li>
               <li><a href="https://github.com/rizkyrakhman23/leash#paying-apis-that-other-teams-run">How we measured it</a></li>

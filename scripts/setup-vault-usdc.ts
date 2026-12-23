@@ -74,6 +74,12 @@ async function classic(kp: Keypair, op: xdr.Operation): Promise<string> {
   return (await horizon.submitTransaction(t)).hash;
 }
 
+async function usdcBalance(publicKey: string): Promise<number> {
+  const account = await horizon.loadAccount(publicKey);
+  const line = account.balances.find((b) => "asset_code" in b && b.asset_code === "USDC" && "asset_issuer" in b && b.asset_issuer === USDC_ISSUER);
+  return line ? Number(line.balance) : 0;
+}
+
 async function ensureTrustline(kp: Keypair): Promise<void> {
   const account = await horizon.loadAccount(kp.publicKey());
   const has = account.balances.some((b) => "asset_code" in b && b.asset_code === "USDC" && "asset_issuer" in b && b.asset_issuer === USDC_ISSUER);
@@ -89,7 +95,16 @@ async function soroban(kp: Keypair, op: xdr.Operation): Promise<{ hash: string; 
     .addOperation(op)
     .setTimeout(60)
     .build();
-  const prepared = await server.prepareTransaction(t);
+  // Right after a deploy, RPC can briefly fail to simulate a call to the new contract: retry.
+  let prepared: Awaited<ReturnType<typeof server.prepareTransaction>> | undefined;
+  for (let attempt = 1; !prepared; attempt += 1) {
+    try {
+      prepared = await server.prepareTransaction(t);
+    } catch (error) {
+      if (attempt >= 5) throw error;
+      await new Promise((res) => setTimeout(res, 3000));
+    }
+  }
   prepared.sign(kp);
   const sent = await server.sendTransaction(prepared);
   if (sent.status === "ERROR") throw new Error(`submit failed: ${JSON.stringify(sent.errorResult)}`);
@@ -115,8 +130,11 @@ async function main(): Promise<void> {
 
   let contractId = process.env.VAULT_USDC_CONTRACT_ID;
   if (!contractId) {
-    const sent = await classic(funder, Operation.payment({ destination: treasury.publicKey(), asset: usdc, amount: "3" }));
-    console.log(`3 USDC from the demo funder to the treasury: ${tx(sent)}`);
+    // Top up the treasury from the demo funder only when it cannot cover the $2.00 deposit.
+    if ((await usdcBalance(treasury.publicKey())) < 2) {
+      const sent = await classic(funder, Operation.payment({ destination: treasury.publicKey(), asset: usdc, amount: "3" }));
+      console.log(`3 USDC from the demo funder to the treasury: ${tx(sent)}`);
+    }
 
     const wasm = readFileSync("contracts/allowance-vault/build/allowance_vault.wasm");
     const upload = await soroban(treasury, Operation.uploadContractWasm({ wasm }));
@@ -151,6 +169,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : String(error));
+  console.error(error instanceof Error ? error.message : JSON.stringify(error));
   process.exit(1);
 });
