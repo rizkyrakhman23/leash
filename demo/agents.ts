@@ -156,6 +156,8 @@ async function main(): Promise<void> {
     }
   }
 
+  // A failed paid call is settled from the chain in the background; wait for those outcomes.
+  await Promise.all(agents.map(({ leash }) => leash.flush()));
   console.log("--- summary ---");
   for (const { spec, leash } of agents) {
     const summary = await leash.summary();

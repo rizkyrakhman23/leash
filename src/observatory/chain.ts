@@ -126,7 +126,8 @@ export function parseOperation(op: HorizonOperation, payTo: string): ChainPaymen
   return null;
 }
 
-async function getJson(url: string, cfg: HorizonConfig): Promise<any> {
+/** GET a Horizon resource: null on 404, retries on 429 and 5xx, throws on anything else. */
+export async function getJson(url: string, cfg: HorizonConfig): Promise<any> {
   const f = cfg.fetchImpl ?? fetch;
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const res = await f(url, { headers: { accept: "application/json" } });

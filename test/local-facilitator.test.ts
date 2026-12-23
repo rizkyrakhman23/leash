@@ -90,7 +90,8 @@ describe("local facilitator routes", () => {
     });
     const body = { x402Version: 2, paymentPayload: PAYLOAD, paymentRequirements: REQS };
     const [a, b, c] = await Promise.all([post(`${url}/settle`, body), post(`${url}/settle`, body), post(`${url}/settle`, body)]);
-    expect([a.status, b.status, c.status]).toEqual([500, 200, 200]);
+    // The three requests may reach the server in any order; whichever settles first fails.
+    expect([a.status, b.status, c.status].sort((x, y) => x - y)).toEqual([200, 200, 500]);
     expect(order).toEqual(["start 1", "end 1", "start 2", "end 2", "start 3", "end 3"]);
   });
 });

@@ -105,6 +105,7 @@ async function main(): Promise<void> {
   await buy("/api/report", "$0.05");
   await buy("/api/report", "$0.05, would pass the $0.12 daily cap");
   await bypass();
+  await leash.flush();
   await status("\nAfter");
 }
 

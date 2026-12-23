@@ -1,9 +1,12 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import { STELLAR_TESTNET } from "../constants.js";
+import { Networks } from "@stellar/stellar-sdk";
+
+import { STELLAR_PUBNET, STELLAR_TESTNET } from "../constants.js";
 import { atomicToUsd } from "../core/money.js";
 import { evaluatePolicy, solvencyHeadroomUsd } from "../core/policy.js";
 import { countAllowed, netSpendUsd } from "../core/window.js";
+import { HORIZON_PUBNET, HORIZON_TESTNET } from "../observatory/chain.js";
 import { MemoryStore } from "../store/memory-store.js";
 import { newEventId } from "../store/store.js";
 import type {
@@ -20,6 +23,13 @@ import type {
   PaymentContextLite,
   SettleInfo,
 } from "./x402-adapter.js";
+import {
+  horizonSettlementCheck,
+  readSignedPayment,
+  type ChainVerdict,
+  type SettlementCheck,
+  type SignedPayment,
+} from "./settlement-check.js";
 
 export interface LeashOptions {
   agentId: string;
@@ -40,6 +50,13 @@ export interface LeashOptions {
    * Keep the agent wallet empty of the payment asset so the vault is its only source of funds.
    */
   vault?: VaultFunding;
+  /**
+   * What happens to a paid call that fails. Default on Stellar: Leash asks the chain (Horizon)
+   * whether the agent's signed payment was used. If it was, the payment is recorded as settled with
+   * the on-chain hash; it is refunded to the budget only once the signed authorization has expired
+   * unused. Until then it counts as spent. `false` refunds at once, as Leash did before 23 Dec 2026.
+   */
+  chainCheck?: SettlementCheck | false;
 }
 
 export interface VaultFunding {
@@ -88,6 +105,8 @@ export interface Leash {
   resume(): void;
   /** Remaining spend allowed by the solvency rule (Infinity when no solvency rule is set). */
   solvencyHeadroomUsd(): Promise<number>;
+  /** Resolves once every chain check started by a failed paid call has written its outcome. */
+  flush(): Promise<void>;
   summary(): Promise<{
     spentTodayUsd: number;
     spentLifetimeUsd: number;
@@ -113,6 +132,8 @@ export class LeashDeniedError extends Error {
 interface CallContext {
   allowedId?: string;
   intent?: PaymentIntent;
+  /** The authorization the agent signed for this call, once the payment payload exists. */
+  signed?: SignedPayment;
   denied?: LeashDeniedError;
   requestUrl: string;
   requestMethod: string;
@@ -158,6 +179,35 @@ export function createLeash(
   let policy: LeashPolicy = { ...opts.policy };
 
   const storage = new AsyncLocalStorage<CallContext>();
+
+  const PASSPHRASE: Record<string, string> = {
+    [STELLAR_TESTNET]: Networks.TESTNET,
+    [STELLAR_PUBNET]: Networks.PUBLIC,
+  };
+  const HORIZON: Record<string, string> = {
+    [STELLAR_TESTNET]: HORIZON_TESTNET,
+    [STELLAR_PUBNET]: HORIZON_PUBNET,
+  };
+  const defaultChecks = new Map<string, SettlementCheck>();
+  function checkFor(paymentNetwork: string): SettlementCheck | undefined {
+    if (opts.chainCheck === false) {
+      return undefined;
+    }
+    if (opts.chainCheck) {
+      return opts.chainCheck;
+    }
+    const passphrase = PASSPHRASE[paymentNetwork];
+    if (!passphrase) {
+      return undefined;
+    }
+    let check = defaultChecks.get(paymentNetwork);
+    if (!check) {
+      check = horizonSettlementCheck({ horizonUrl: HORIZON[paymentNetwork], networkPassphrase: passphrase });
+      defaultChecks.set(paymentNetwork, check);
+    }
+    return check;
+  }
+  const pendingChecks = new Set<Promise<void>>();
 
   // Single in-process mutex: policy check + ledger append are atomic with
   // respect to other calls from this Leash instance, so concurrent payments
@@ -336,6 +386,14 @@ export function createLeash(
       });
     },
 
+    async created(p: PaymentContextLite, paymentPayload: unknown) {
+      const ctx = storage.getStore();
+      const passphrase = PASSPHRASE[p.network];
+      if (ctx?.allowedId && passphrase) {
+        ctx.signed = readSignedPayment(paymentPayload, passphrase) ?? undefined;
+      }
+    },
+
     async failed() {
       // The outer fetch wrapper records the failed event with full context.
     },
@@ -385,6 +443,46 @@ export function createLeash(
     }
   }
 
+  /**
+   * A paid call failed. With nothing signed, no money can move: refund now. Otherwise ask the chain,
+   * in the background, and write the outcome when it is known; until then the payment counts as
+   * spent. If the chain cannot be read, it stays counted.
+   */
+  async function settleFailure(ctx: CallContext, reason: string, reportedTxHash?: string): Promise<void> {
+    const signed = ctx.signed;
+    const intent = ctx.intent;
+    const check = signed && intent ? checkFor(intent.network) : undefined;
+    if (!signed || !intent || !check) {
+      await recordOutcome(ctx, "failed", null, reason);
+      return;
+    }
+    const job = (async () => {
+      let verdict: ChainVerdict;
+      try {
+        verdict = await check(signed, { sinceMs: intent.nowMs, txHash: reportedTxHash });
+      } catch (error) {
+        verdict = { status: "unknown", reason: error instanceof Error ? error.message : String(error) };
+      }
+      if (verdict.status === "paid") {
+        await recordOutcome(
+          ctx,
+          "settled",
+          { success: true, txHash: verdict.txHash, payer: signed.payer },
+          `${reason}; the payment is on chain (ledger ${verdict.ledger})`,
+        );
+      } else if (verdict.status === "unpaid") {
+        await recordOutcome(
+          ctx,
+          "failed",
+          null,
+          `${reason}; not on chain, and the signed authorization expired at ledger ${signed.expiresAtLedger}`,
+        );
+      }
+    })();
+    pendingChecks.add(job);
+    void job.finally(() => pendingChecks.delete(job));
+  }
+
   const leashFetch: typeof fetch = async (input, init) => {
     const requestUrl =
       typeof input === "string"
@@ -407,12 +505,7 @@ export function createLeash(
           throw ctx.denied;
         }
         if (ctx.allowedId) {
-          await recordOutcome(
-            ctx,
-            "failed",
-            null,
-            error instanceof Error ? error.message : String(error),
-          );
+          await settleFailure(ctx, error instanceof Error ? error.message : String(error));
         }
         throw error;
       }
@@ -426,11 +519,10 @@ export function createLeash(
         if (settle?.success) {
           await recordOutcome(ctx, "settled", settle);
         } else if (!response.ok || settle?.success === false) {
-          await recordOutcome(
+          await settleFailure(
             ctx,
-            "failed",
-            settle,
-            settle?.errorReason ?? `HTTP ${response.status}`,
+            settle?.errorReason ? `HTTP ${response.status} (${settle.errorReason})` : `HTTP ${response.status}`,
+            settle?.txHash,
           );
         }
       }
@@ -452,6 +544,11 @@ export function createLeash(
     },
     resume() {
       policy = { ...policy, killSwitch: false };
+    },
+    async flush() {
+      while (pendingChecks.size > 0) {
+        await Promise.allSettled([...pendingChecks]);
+      }
     },
     async solvencyHeadroomUsd() {
       if (policy.solvency === undefined) {

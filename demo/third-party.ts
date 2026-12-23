@@ -146,6 +146,7 @@ async function main(): Promise<void> {
     "Idempotency-Key": randomUUID(),
   });
 
+  await leash.flush();
   console.log("\nRead back from the chain:");
   for (const s of settled) {
     console.log(`  ${s.hash.slice(0, 12)}…: ${await verify(s.hash, s.payTo, s.priceAtomic)}`);

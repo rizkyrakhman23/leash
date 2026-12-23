@@ -10,7 +10,7 @@ Website: https://rizkyrakhman23.github.io/leash/ (one page, every claim linked t
 
 1. **Open the live Observatory** (nothing to install): https://rizkyrakhman23.github.io/leash/observatory/ . Press an example button, it reads public Stellar mainnet data in your browser.
 2. **See the finding made with it, updated daily**: https://rizkyrakhman23.github.io/leash/live/ . Every x402 settlement of the Built on Stellar facilitator on mainnet (4,416), re-scored for independent repeat buyers, cross-checked hash by hash against another public count. Method, limits and our own corrections: [docs/MAINNET_REPORT.md](docs/MAINNET_REPORT.md).
-3. **Run it yourself, no keys needed**: `npm install && npm test && npx tsc --noEmit` (104 tests), then `npm run demo:seed && npm run demo:dashboard` and open http://localhost:4021/leash (simulated data, labelled as such). Checked from a fresh clone on 22 Dec 2026.
+3. **Run it yourself, no keys needed**: `npm install && npm test && npx tsc --noEmit` (125 tests), then `npm run demo:seed && npm run demo:dashboard` and open http://localhost:4021/leash (simulated data, labelled as such). Checked from a fresh clone on 23 Dec 2026.
 
 On-chain proof: spend limits are enforced by a Soroban contract on testnet, even against the agent's own key. See [On-chain spend limits](#on-chain-spend-limits-even-a-stolen-key-cannot-overspend) for the run and its transactions. The demo video is https://youtu.be/yL9sKKCqm5o .
 
@@ -84,6 +84,30 @@ What the first attempt taught us, and what we changed:
 - **Leash stranded money on a failed payment.** The first run drew from the vault before paying, then both payments failed (see below), leaving $0.011 in the agent wallet and using up the day's cap. Leash now spends what the wallet already holds first and draws only the shortfall (`walletBalance` in `VaultFunding`); the two Encore402 rows of the first run are that fix working live. The on-chain limit is unchanged: the wallet is filled only by capped draws.
 - **Encore402 requires an `Idempotency-Key` header** on paid calls, its protection against paying twice on a retry. Leash passes request headers through, so the demo sends one.
 - **The x402.org testnet facilitator stopped settling standard payments, not only ours.** Its verify step refuses a payment when the simulated resource fee plus 100 stroops is above `maxTransactionFeeStroops`, 50,000 by default in `@x402/stellar`. On 22 Dec 2026 the resource fee of a standard x402 payment rose all day while its size stayed the same: 16,810 stroops at 07:00 UTC, 39,261 at 11:26 and 51,304 at 12:16 (as written in settled transactions), then 102,633 when simulated at 16:42. Our payments are built by the official `@x402/stellar` client and use the same resources as other teams' account-to-account payments settled that day (about 1.08 million instructions, 376 bytes read, 308 written), so the rise is the network's price, not our payload. At 16:42 UTC x402.org's `/verify` answered `simulation-derived fee 102733 stroops exceeds ceiling 50000 stroops` for a payment to Encore402, Rail402's `/verify` accepted the same payment, and x402.org's fee account had recorded no settlement since 11:22 UTC. The demo seller now runs its own facilitator by default (see Quickstart); our own `.env` points `FACILITATOR_URL` at Rail402. The 50,000 default is already discussed upstream for smart-account payers ([x402-foundation/x402#3515](https://github.com/x402-foundation/x402/issues/3515)); this day shows plain account payers can pass it too. By 19:20 UTC the same day the fee was back to 16,683 stroops (every payment in the vault run above), and x402.org settled our Pledge payment again ([8868e7aa](https://stellar.expert/explorer/testnet/tx/8868e7aa6b84100d4651b07f022e54d15883ccaa6b418dd27cb349bef7968b04)). We report it as measured on that day, not as a permanent property of either facilitator.
+- **Leash refunded a payment that had moved.** For Encore402's 409 Leash wrote `failed` and gave the $0.01 back to the off-chain budget, although Encore402 had settled it. Leash now asks the chain before it refunds a failed call; see [When a seller says a paid call failed](#when-a-seller-says-a-paid-call-failed).
+
+## When a seller says a paid call failed
+
+A paid call can fail after the agent has signed its payment. The seller may settle the payment and then answer with an error, as Encore402 did above, or keep the signed payment and answer 500. If the ledger refunds every failed call, it undercounts spend, and a budget read from that ledger lets the agent go past its limit.
+
+Leash refunds a failed call only when the chain shows the money did not move. An x402 payment on Stellar is a Soroban authorization the agent signs: move this amount of this token to this seller, usable until a given ledger. The facilitator copies it unchanged into the transaction it submits. So Leash reads Horizon:
+
+- If a successful transaction carries the agent's signed authorization, byte for byte, the call is recorded as **settled**, with that transaction's hash.
+- If the authorization has expired and no transaction carried it, the call is recorded as **failed** and refunded to the budget.
+
+Until one of the two is true, the payment counts as spent. The check runs in the background, so the caller gets the seller's answer at once; `await leash.flush()` waits for the outcomes. The real Encore402 settlement of 22 Dec is a test fixture: the transaction Rail402 submitted carries our agent's signed authorization byte for byte (`test/chain-check.test.ts`).
+
+Run on Stellar testnet on 23 Dec 2026 at 04:06 UTC (`npm run demo:chain-check`), against a local seller that fails in both ways, 0.001 USDC per call:
+
+| Step | Seller | Leash ledger | Transaction |
+|---|---|---|---|
+| Leash before this change (`chainCheck: false`) | settles, answers 409 | **failed**, refunded at once, although the money moved | [4651573d](https://stellar.expert/explorer/testnet/tx/4651573d0be66faaa816bc02f4b4f567607c29f93ea7fe71571aa253422f609a) |
+| Leash now | settles, answers 409 | **settled**, with the hash the seller did not report | [3cff3f4d](https://stellar.expert/explorer/testnet/tx/3cff3f4dfb043625234555465bebe17e9dd11266ba10c8557d112590b700079b) |
+| Leash now | keeps the signed payment, answers 500 | **failed** 37 s after the call, once the authorization had expired unused (ledger 6395039) | none |
+
+Read back from Horizon apart from Leash, both settlements are 0.001 USDC from the agent to the seller, and the agent's balance fell by exactly 0.002 USDC.
+
+Proving that a payment did not happen takes until its authorization expires. That is the seller's `maxTimeoutSeconds`: 300 s by default in x402 servers, 30 s on the second route above. If Horizon cannot be read for 10 minutes, the payment stays counted as spent. `chainCheck: false` restores the old immediate refund.
 
 
 ## Why this matters to Stellar
@@ -120,7 +144,7 @@ Signals are `SELF_PAYMENT`, `FUNDED_BY_SELLER`, `SAME_FUNDER_CLUSTER`, `CONCENTR
 
 ```bash
 npm install
-npm test                # 104 tests: policy engine, solvency rule, vault funding, analytics, parser, heuristics, facilitator
+npm test                # 125 tests: policy engine, solvency rule, vault funding, chain check, analytics, parser, heuristics, facilitator
 npx tsc --noEmit        # type check
 npm run demo:seed && npm run demo:dashboard   # seller dashboard with labelled simulated history
 ```
@@ -140,6 +164,7 @@ npm run demo:analyst    # creates the Orbit Analyst account with a small float
 npm run demo:seller     # upstream paid API on :4021, with its own facilitator on :4030
 npm run demo:hub        # analyst + /orbit/ + /observatory/ + /leash/ on :4023
 npm run demo:customers  # customers buy reports; run it again on other days
+npm run demo:chain-check  # a seller that fails after payment; Leash settles it from the chain
 ```
 
 **Facilitator.** With `FACILITATOR_URL` unset, `demo:seller` runs the official `@x402/stellar` facilitator itself. It pays settlement fees in testnet XLM from `FACILITATOR_SECRET`, with a ceiling of 1,000,000 stroops (`FACILITATOR_MAX_FEE_STROOPS`), and settles one payment at a time. This is because x402.org's 50,000-stroop ceiling refused every standard testnet payment on 22 Dec 2026 (see [Paying APIs that other teams run](#paying-apis-that-other-teams-run)). Set `FACILITATOR_URL` to use x402.org or another facilitator instead. An `.env` made before this change gets the key with `npm run setup:facilitator`. Checked live on 22 Dec 2026 (UTC): [payment d08f9a6e](https://stellar.expert/explorer/testnet/tx/d08f9a6ee4793ccb992dd5248bc5819aac2a157dae162edba04deda022ec0b03) settled through it with a fee of 93,339 stroops, above the ceiling x402.org enforces.
@@ -178,7 +203,7 @@ Seller side: `app.use(leashSeller({ payTo, routes, store }))`. Spend accounting:
 
 ## What is verified, and what is not
 
-Verified on Stellar testnet in this repository's history: real x402 payments through the public facilitator; ledger revenue equal to the seller's on-chain USDC balance change; the Observatory's payment count and revenue equal to the ledger for the same address; the analyst's wallet balance equal to float plus revenue minus cost; three paid and two `INSOLVENT` calls in the solvency proof; a paid and a blocked call through the MCP server. Unit tests cover the policy engine, solvency rule, analytics, on-chain parser, integrity heuristics and P&L (`npm test`).
+Verified on Stellar testnet in this repository's history: real x402 payments through the public facilitator; ledger revenue equal to the seller's on-chain USDC balance change; the Observatory's payment count and revenue equal to the ledger for the same address; the analyst's wallet balance equal to float plus revenue minus cost; three paid and two `INSOLVENT` calls in the solvency proof; a paid and a blocked call through the MCP server; a payment a seller settled and then answered 409 to, recorded as settled from the chain, and a payment a seller held, refunded only after its authorization expired. Unit tests cover the policy engine, solvency rule, chain check, analytics, on-chain parser, integrity heuristics and P&L (`npm test`).
 
 Not claimed:
 
@@ -187,13 +212,13 @@ Not claimed:
 - Observatory signals are heuristics from public data. A shared funder on testnet is a weak signal because faucets fund unrelated accounts.
 - The ledger is an append-only JSONL file for one writer process; it is not a database.
 - The Soroban allowance vault (`contracts/allowance-vault/`) passes its 14 tests and is wired into Leash on testnet (USDC vault `CARTTX2PFE4GIX2DSFDKPZIF5QKEYU5E6VZOLMLX24US4GSYTKZYETB3`, run above). It is not audited. Its guarantee holds only while the vault is the agent wallet's only source of the payment asset. A draw that is not followed by a payment (a seller or facilitator error) leaves that amount in the agent wallet until the next payment spends it. Two earlier deployments run the first version of the contract: the USDC vault `CBFPTQWVSATOCVCZHOSG3LBUKX6PPKU4SHUBLX4EGCDU77LSKG4LP5SD` (emptied on 22 Dec 2026) and an XLM vault, `CCZHB7GT7FCVS7EX2IHLW5WVCJMZND6A3C4KOENGIPYQZOAV5K5CLDB2`, that shows the contract alone.
-- If a seller settles a payment and then answers with an error, Leash records the call as failed and gives the amount back to the off-chain budget, although the money moved on chain (Encore402, 22 Dec 2026 19:24 UTC, above). The vault's on-chain cap is not affected, because the draw is recorded by the contract.
+- Leash does not implement Encore402's recovery protocol, which lets a payer claim a paid response with a signed challenge. When a seller settles and then refuses, Leash now records the payment as settled from the chain (see [When a seller says a paid call failed](#when-a-seller-says-a-paid-call-failed)), but the agent still does not get the data. The 22 Dec Encore402 call above was recorded by the earlier version, as failed.
 - Policy amounts are enforced in USD for USDC only. Other assets are denied with `ASSET_NOT_PRICED`.
 
 ## Roadmap
 
 - Audit the allowance vault; let the vault pay the seller directly (contract account) so no amount ever rests in the agent wallet.
-- Check the chain before treating a paid call as failed, so a seller that settles and then errors cannot leave the off-chain budget short.
+- Support sellers' recovery protocols (Encore402's signed challenge), so a payment a seller has taken also returns its data.
 - Pay-on-valid-response: hold a payment until the response passes a schema or hash check, refund otherwise.
 - A hosted Observatory with a weekly ecosystem report; pubnet funder allow-lists for exchanges.
 - MPP session mode, multi-process ledger locking, approval webhooks.

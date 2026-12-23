@@ -67,6 +67,7 @@ async function main(): Promise<void> {
       await new Promise((r) => setTimeout(r, delayMs));
     }
   }
+  await Promise.all(agents.map((a) => a.leash.flush()));
 }
 
 main().catch((error: unknown) => {

@@ -16,6 +16,8 @@ export interface PaymentContextLite {
 export interface BuyerHooks {
   /** Return { abort: true, reason } to stop the payment. */
   before(p: PaymentContextLite): Promise<void | { abort: true; reason: string }>;
+  /** The signed payment payload, once it exists and before it is sent. */
+  created?(p: PaymentContextLite, paymentPayload: unknown): Promise<void>;
   failed(p: PaymentContextLite, error: Error): Promise<void>;
 }
 
@@ -71,6 +73,10 @@ export const createX402Fetch: CreateX402Fetch = ({ secretKey, network, rpcUrl, h
 
   client.onBeforePaymentCreation(async (ctx) => {
     return hooks.before(toLite(ctx));
+  });
+
+  client.onAfterPaymentCreation(async (ctx) => {
+    await hooks.created?.(toLite(ctx), ctx.paymentPayload);
   });
 
   client.onPaymentCreationFailure(async (ctx) => {
