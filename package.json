@@ -1,9 +1,13 @@
 {
+  "bin": {
+    "leash-mcp": "./dist/mcp/server.js"
+  },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@stellar/stellar-sdk": "^17.4.0",
     "@x402/core": "~2.34.0",
     "@x402/express": "~2.34.0",
+    "@x402/extensions": "~2.34.0",
     "@x402/fetch": "~2.34.0",
     "@x402/stellar": "~2.34.0",
     "dotenv": "^16",
@@ -22,8 +26,27 @@
   "engines": {
     "node": ">=20"
   },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "contracts/allowance-vault/build/allowance_vault.wasm",
+    "examples",
+    "README.md",
+    "LICENSE"
+  ],
   "license": "MIT",
+  "main": "./dist/index.js",
   "name": "leash-x402-stellar",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rizkyrakhman23/leash.git"
+  },
   "scripts": {
     "demo:agents": "tsx demo/agents.ts",
     "demo:seed": "tsx scripts/seed-simulated.ts",
@@ -45,8 +68,11 @@
     "demo:customers": "tsx demo/orbit-customers.ts",
     "demo:solvency": "tsx demo/solvency-proof.ts",
     "mcp": "tsx src/mcp/server.ts",
-    "build:site": "node scripts/build-site.mjs"
+    "build:site": "node scripts/build-site.mjs",
+    "build": "tsc -p tsconfig.build.json",
+    "prepare": "npm run build"
   },
   "type": "module",
-  "version": "0.1.0"
+  "types": "./dist/index.d.ts",
+  "version": "0.2.0"
 }
