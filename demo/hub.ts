@@ -15,6 +15,7 @@ import {
   solvencyCapUsd,
 } from "../src/index.js";
 import type { LeashPolicy } from "../src/index.js";
+import { composeMarketNote, type BookQuote, type DaySummary, type X402Activity } from "../src/orbit/market.js";
 import { dashboardRouter } from "../src/server/dashboard-router.js";
 import { observatoryRouter } from "../src/server/observatory-router.js";
 import { orbitRouter } from "../src/server/orbit-router.js";
@@ -48,7 +49,7 @@ const facilitatorUrl =
     ? `http://localhost:${process.env.FACILITATOR_PORT ?? 4030}`
     : "https://x402.org/facilitator");
 const REPORT_PRICE = "$0.05";
-const ESTIMATED_COST_USD = 0.013; // one research call (0.01) + two quotes (0.002) + rounding
+const ESTIMATED_COST_USD = 0.013; // x402 activity (0.01) + order book (0.001) + 24 h trades (0.001) + rounding
 
 const analystSecret = need("ANALYST_SECRET");
 const analyst = Keypair.fromSecret(analystSecret).publicKey();
@@ -147,18 +148,14 @@ app.get("/api/analyst/report", async (req: Request, res: Response) => {
   const topic = String(req.query.topic ?? "agent payments on Stellar").slice(0, 80);
   try {
     // Sequential on purpose: one signing account, one payment at a time.
-    const research = (await buy("/api/research")) as { summary?: string };
-    const q1 = (await buy("/api/quote")) as { price?: number };
-    const q2 = (await buy("/api/quote")) as { price?: number };
-    const prices = [q1.price, q2.price].filter((p): p is number => typeof p === "number");
-    const avg = prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : null;
+    // Every input is real public data, bought over x402 from the upstream seller.
+    const x402 = (await buy("/api/research")) as X402Activity;
+    const quote = (await buy("/api/quote")) as BookQuote;
+    const day = (await buy("/api/trades")) as DaySummary;
     res.json({
-      topic,
-      summary: research.summary ?? "No summary available.",
-      xlmUsd: avg === null ? null : Number(avg.toFixed(4)),
-      sources: ["GET /api/research", "GET /api/quote x2"],
+      ...composeMarketNote({ topic, quote, day, x402, nowMs: Date.now() }),
+      inputs: ["GET /api/research ($0.01)", "GET /api/quote ($0.001)", "GET /api/trades ($0.001)"],
       economics: { priceUsd: 0.05, note: "Inputs were bought over x402 and are visible on /orbit/." },
-      ts: Date.now(),
     });
   } catch (error) {
     if (error instanceof LeashDeniedError) {

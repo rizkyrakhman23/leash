@@ -61,6 +61,11 @@ async function main(): Promise<void> {
         }
         const body = await res.text();
         console.log(`[${a.name}] ${res.ok ? "OK" : `HTTP ${res.status}`} report ${formatUsd(0.05)}${tx}${res.ok ? "" : " " + body.slice(0, 120)}`);
+        if (res.ok) {
+          try {
+            console.log(`    ${(JSON.parse(body) as { summary?: string }).summary ?? ""}`);
+          } catch { /* not JSON: nothing to show */ }
+        }
       } catch (error) {
         console.log(`[${a.name}] ${error instanceof LeashDeniedError ? `BLOCKED [${error.code}] ${error.message}` : `ERROR ${error instanceof Error ? error.message : String(error)}`}`);
       }

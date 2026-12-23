@@ -6,6 +6,7 @@ import express from "express";
 
 import { JsonlStore, MemoryStore, leashSeller } from "../src/index.js";
 import type { RouteSpec } from "../src/index.js";
+import { fetchX402Activity, fetchXlmUsdcDay, fetchXlmUsdcQuote } from "../src/orbit/market.js";
 import { dashboardRouter } from "../src/server/dashboard-router.js";
 import {
   LOCAL_FACILITATOR_PORT,
@@ -46,8 +47,9 @@ const ledgerPath = process.env.LEDGER_PATH ?? "data/ledger.jsonl";
 const port = Number(process.env.PORT ?? 4021);
 
 const routes: Record<string, RouteSpec> = {
-  "GET /api/quote": { price: "$0.001", description: "XLM/USD quote" },
-  "GET /api/research": { price: "$0.01", description: "Research summary" },
+  "GET /api/quote": { price: "$0.001", description: "XLM/USDC best bid and ask, Stellar mainnet DEX" },
+  "GET /api/trades": { price: "$0.001", description: "XLM/USDC over the last 24 hours, Stellar mainnet DEX" },
+  "GET /api/research": { price: "$0.01", description: "x402 settlements on Stellar mainnet, last 7 days" },
   "GET /api/report": { price: "$0.05", description: "Full report" },
   "GET /api/premium": { price: "$0.75", description: "Premium dataset" },
 };
@@ -71,19 +73,35 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true });
 });
 
-app.get("/api/quote", (_req, res) => {
-  const price = 0.12 + (Math.random() - 0.5) * 0.01;
-  res.json({ pair: "XLM/USD", price: Number(price.toFixed(4)), ts: Date.now() });
-});
+// Real data, read from public sources when asked and kept for a short while. If a source does
+// not answer, the route answers 502: x402 then does not settle, so the buyer is not charged.
+function cached<T>(ttlMs: number, load: () => Promise<T>): () => Promise<{ data: T; fetchedAt: number }> {
+  let last: { data: T; fetchedAt: number } | undefined;
+  return async () => {
+    if (!last || Date.now() - last.fetchedAt > ttlMs) {
+      last = { data: await load(), fetchedAt: Date.now() };
+    }
+    return last;
+  };
+}
+const quote = cached(10_000, () => fetchXlmUsdcQuote());
+const trades = cached(60_000, () => fetchXlmUsdcDay());
+const x402Week = cached(600_000, () => fetchX402Activity());
 
-app.get("/api/research", (_req, res) => {
-  res.json({
-    topic: "Agent payments on Stellar",
-    summary:
-      "x402 lets agents pay per API call in USDC. The open problem is spend governance: budgets, allow-lists and audit trails on the buyer side.",
-    ts: Date.now(),
-  });
-});
+function serve<T>(source: () => Promise<{ data: T; fetchedAt: number }>, label: string) {
+  return async (_req: express.Request, res: express.Response) => {
+    try {
+      const { data, fetchedAt } = await source();
+      res.json({ ...data, source: label, fetchedAt: new Date(fetchedAt).toISOString() });
+    } catch (error) {
+      res.status(502).json({ error: "upstream_unavailable", message: error instanceof Error ? error.message : String(error) });
+    }
+  };
+}
+
+app.get("/api/quote", serve(quote, "Stellar mainnet DEX order book, read from Horizon"));
+app.get("/api/trades", serve(trades, "Stellar mainnet DEX hourly trades, read from Horizon"));
+app.get("/api/research", serve(x402Week, "Leash live report of x402 settlements on Stellar mainnet"));
 
 app.get("/api/report", (_req, res) => {
   res.json({
