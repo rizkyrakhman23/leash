@@ -1,7 +1,10 @@
 import { HTTPFacilitatorClient, x402ResourceServer } from "@x402/core/server";
 import { paymentMiddleware } from "@x402/express";
+import { PAYMENT_IDENTIFIER, declarePaymentIdentifierExtension } from "@x402/extensions/payment-identifier";
 import { ExactStellarScheme } from "@x402/stellar/exact/server";
 import type { RequestHandler } from "express";
+
+import { withReplay, type ReplayOptions } from "./replay.js";
 
 export interface RouteSpec {
   /** "$0.05" for USDC, or an exact amount of any token contract: { amount: "500000", asset: "C..." }. */
@@ -30,6 +33,12 @@ export function buildSellerMiddleware(args: {
   routes: Record<string, RouteSpec>;
   onSettled: (s: SettledInfo) => Promise<void>;
   appName?: string;
+  /**
+   * Paid-response replay (on by default): every route declares the official payment-identifier
+   * extension, and a buyer that resends a payment this seller already settled gets the stored
+   * response instead of a second charge. `false` turns it off.
+   */
+  replay?: ReplayOptions | false;
 }): RequestHandler {
   const facilitator = new HTTPFacilitatorClient({
     url: args.facilitatorUrl,
@@ -70,6 +79,7 @@ export function buildSellerMiddleware(args: {
     {
       accepts: { scheme: string; price: RouteSpec["price"]; network: Caip2; payTo: string };
       description: string;
+      extensions?: Record<string, unknown>;
     }
   > = {};
   for (const [key, spec] of Object.entries(args.routes)) {
@@ -81,12 +91,16 @@ export function buildSellerMiddleware(args: {
         payTo: args.payTo,
       },
       description: spec.description,
+      ...(args.replay === false
+        ? {}
+        : { extensions: { [PAYMENT_IDENTIFIER]: declarePaymentIdentifierExtension(false) } }),
     };
   }
 
-  return paymentMiddleware(
+  const middleware = paymentMiddleware(
     routeConfig,
     resourceServer,
     args.appName ? { appName: args.appName } : undefined,
   ) as RequestHandler;
+  return args.replay === false ? middleware : withReplay(middleware, args.replay);
 }

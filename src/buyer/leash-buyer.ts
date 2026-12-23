@@ -21,6 +21,7 @@ import type {
   BuyerHooks,
   CreateX402Fetch,
   PaymentContextLite,
+  ResendInfo,
   SettleInfo,
 } from "./x402-adapter.js";
 import {
@@ -140,6 +141,8 @@ interface CallContext {
   intent?: PaymentIntent;
   /** The authorization the agent signed for this call, once the payment payload exists. */
   signed?: SignedPayment;
+  /** How to send the same signed payment again, when the seller declared payment ids. */
+  resend?: ResendInfo;
   denied?: LeashDeniedError;
   requestUrl: string;
   requestMethod: string;
@@ -176,7 +179,7 @@ function decodeSettleHeaderLocal(headers: Headers): SettleInfo | null {
 
 export function createLeash(
   opts: LeashOptions,
-  deps?: { createX402Fetch?: CreateX402Fetch },
+  deps?: { createX402Fetch?: CreateX402Fetch; fetch?: typeof fetch },
 ): Leash {
   const agentId = opts.agentId;
   const network = opts.network ?? STELLAR_TESTNET;
@@ -397,11 +400,14 @@ export function createLeash(
       });
     },
 
-    async created(p: PaymentContextLite, paymentPayload: unknown) {
+    async created(p: PaymentContextLite, paymentPayload: unknown, resend?: ResendInfo) {
       const ctx = storage.getStore();
       const passphrase = PASSPHRASE[p.network];
       if (ctx?.allowedId && passphrase) {
         ctx.signed = readSignedPayment(paymentPayload, passphrase) ?? undefined;
+      }
+      if (ctx?.allowedId) {
+        ctx.resend = resend;
       }
     },
 
@@ -497,6 +503,52 @@ export function createLeash(
     void job.finally(() => pendingChecks.delete(job));
   }
 
+  /**
+   * The paid answer was lost (a dropped connection, a 402 or a 5xx after paying). Send the same
+   * signed payment once more, with its payment id: a seller that settled it replays the answer, and
+   * one that did not can settle it now. The chain settles a signed authorization at most once, so
+   * this can never pay twice. Returns the paid response, or null.
+   */
+  async function resendSamePayment(
+    ctx: CallContext,
+    input: Parameters<typeof fetch>[0],
+    init: Parameters<typeof fetch>[1],
+    reason: string,
+  ): Promise<Response | null> {
+    const resend = ctx.resend;
+    const body = init?.body;
+    const reusable =
+      body === undefined ||
+      body === null ||
+      typeof body === "string" ||
+      body instanceof URLSearchParams ||
+      body instanceof ArrayBuffer ||
+      ArrayBuffer.isView(body);
+    if (!resend || !reusable || (input instanceof Request && input.body !== null)) {
+      return null;
+    }
+    const request = new Request(input, init);
+    for (const [name, value] of Object.entries(resend.headers)) {
+      request.headers.set(name, value);
+    }
+    let response: Response;
+    try {
+      response = await (deps?.fetch ?? fetch)(request);
+    } catch {
+      return null;
+    }
+    const settle = decodeSettleHeaderLocal(response.headers);
+    if (!response.ok || !settle?.success) {
+      await response.body?.cancel().catch(() => undefined);
+      return null;
+    }
+    const how = response.headers.has("leash-replayed")
+      ? "the seller replayed the paid response"
+      : "it settled on the resend";
+    await recordOutcome(ctx, "settled", settle, `${reason}; sent the same signed payment again (${resend.paymentId}) and ${how}`);
+    return response;
+  }
+
   const leashFetch: typeof fetch = async (input, init) => {
     const requestUrl =
       typeof input === "string"
@@ -519,7 +571,12 @@ export function createLeash(
           throw ctx.denied;
         }
         if (ctx.allowedId) {
-          await settleFailure(ctx, error instanceof Error ? error.message : String(error));
+          const reason = error instanceof Error ? error.message : String(error);
+          const recovered = await resendSamePayment(ctx, input, init, reason);
+          if (recovered) {
+            return recovered;
+          }
+          await settleFailure(ctx, reason);
         }
         throw error;
       }
@@ -533,6 +590,13 @@ export function createLeash(
         if (settle?.success) {
           await recordOutcome(ctx, "settled", settle);
         } else if (!response.ok || settle?.success === false) {
+          if (response.status === 402 || response.status >= 500) {
+            const recovered = await resendSamePayment(ctx, input, init, `HTTP ${response.status}`);
+            if (recovered) {
+              await response.body?.cancel().catch(() => undefined);
+              return recovered;
+            }
+          }
           await settleFailure(
             ctx,
             settle?.errorReason ? `HTTP ${response.status} (${settle.errorReason})` : `HTTP ${response.status}`,

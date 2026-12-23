@@ -15,12 +15,14 @@ own test dollar (DEMOUSD) instead of testnet USDC, deploys the allowance vault f
 `contracts/allowance-vault/build/allowance_vault.wasm`, and runs a local x402 seller with a local
 facilitator on free ports. It prints a link for every transaction. Expected result: three payments
 paid, two refused by the contract (errors #5 and #6), the same key unable to pay without Leash,
-and a draw of the whole vault failing inside a ledger.
+and a draw of the whole vault failing inside a ledger. On the second buy the seller cuts the
+connection right after it settles; Leash sends the same signed payment again, gets the answer,
+and the seller is paid once.
 
 ## Checks
 
 ```bash
-npm test              # 131 tests, offline, no keys
+npm test              # 157 tests, offline, no keys
 npx tsc --noEmit      # type check of src, demo, scripts and test
 ```
 

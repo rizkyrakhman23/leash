@@ -4,6 +4,7 @@ import { STELLAR_TESTNET } from "../constants.js";
 import { atomicToUsd } from "../core/money.js";
 import { newEventId } from "../store/store.js";
 import type { EventSource, LedgerEvent, LedgerStore } from "../types.js";
+import type { ReplayOptions } from "./replay.js";
 import type { RouteSpec, SettledInfo } from "./x402-adapter.js";
 
 export type { RouteSpec, SettledInfo } from "./x402-adapter.js";
@@ -16,6 +17,8 @@ export interface LeashSellerOptions {
   routes: Record<string, RouteSpec>;
   store: LedgerStore;
   source?: EventSource;
+  /** Paid-response replay for buyers that lost an answer; on by default. See buildSellerMiddleware. */
+  replay?: ReplayOptions | false;
 }
 
 type BuildSellerMiddleware = typeof import("./x402-adapter.js").buildSellerMiddleware;
@@ -93,6 +96,7 @@ export function leashSeller(
           facilitatorUrl: opts.facilitatorUrl ?? "https://x402.org/facilitator",
           ozApiKey: opts.ozApiKey,
           routes: opts.routes,
+          ...(opts.replay !== undefined ? { replay: opts.replay } : {}),
           onSettled: async (s) => {
             await recordSettlement(opts.store, s, opts.routes, source);
           },

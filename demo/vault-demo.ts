@@ -38,7 +38,10 @@ import { startLocalFacilitator } from "../src/server/local-facilitator.js";
  *      most $0.10 at a time and $0.12 a day, and deposits $2.00. The agent wallet holds nothing.
  *   2. A local x402 seller (the official @x402/express middleware, settled on testnet by a local
  *      facilitator) sells three things. The agent buys five times through Leash. Leash's own
- *      policy is set loose on purpose, so every refusal comes from the contract.
+ *      policy is set loose on purpose, so every refusal comes from the contract. On the second
+ *      buy the seller drops the connection right after it settles, so the paid answer is lost;
+ *      Leash sends the same signed payment again and the seller replays the answer (payment-
+ *      identifier extension). The chain shows one payment for it, not two.
  *   3. The agent key is stolen. The thief pays the seller without Leash (refused: the wallet is
  *      empty), then asks the vault for everything it holds and submits that draw straight to the
  *      network. The contract refuses it inside a ledger: a failed transaction anyone can look up.
@@ -299,6 +302,23 @@ async function main(): Promise<void> {
   };
   const sellerSettled: string[] = [];
   const app = express();
+  // Loses one paid answer on purpose: once the seller has settled, the connection is cut instead of
+  // the response being sent. Everything before that, the settlement included, really happens.
+  let loseNextAnswer = false;
+  app.use((_req, res, next) => {
+    if (loseNextAnswer) {
+      const end = res.end.bind(res) as (...args: unknown[]) => express.Response;
+      res.end = ((...args: unknown[]) => {
+        if (loseNextAnswer && res.getHeader("payment-response")) {
+          loseNextAnswer = false;
+          res.socket?.destroy();
+          return res;
+        }
+        return end(...args);
+      }) as express.Response["end"];
+    }
+    next();
+  });
   app.use(
     buildSellerMiddleware({
       network: NETWORK,
@@ -325,6 +345,7 @@ async function main(): Promise<void> {
     console.log(`   A local x402 seller at ${shop.url}: /research $0.01, /report $0.05, /premium $0.75.`);
     console.log("   Leash's own policy allows up to $1.00 a payment here, so every refusal below is the contract's.");
     const paid: string[] = [];
+    let paidUsd = 0;
     const leash = createLeash({
       agentId: `vault-demo-${agent.publicKey().slice(0, 6)}`,
       secretKey: agent.secret(),
@@ -342,7 +363,11 @@ async function main(): Promise<void> {
         }
         if (e.type === "settled" && e.txHash) {
           paid.push(e.txHash);
+          paidUsd += e.amountUsd;
           console.log(`    the agent paid the seller ${dollars(e.amountUsd)}: ${txUrl(e.txHash)}`);
+          if (e.message) {
+            console.log(`    the answer was lost: ${e.message}`);
+          }
         }
         if (e.type === "failed") {
           console.log(`    the payment failed: ${e.message}`);
@@ -350,7 +375,8 @@ async function main(): Promise<void> {
       },
     });
     await buy(leash, `${shop.url}/research`, "/research for $0.01");
-    await buy(leash, `${shop.url}/report`, "/report for $0.05");
+    loseNextAnswer = true;
+    await buy(leash, `${shop.url}/report`, "/report for $0.05; the seller cuts the connection once, right after it settles");
     await buy(leash, `${shop.url}/premium`, `/premium for $0.75, above the ${dollars(PER_DRAW_USD)} the vault allows per draw`);
     await buy(leash, `${shop.url}/report`, "/report for $0.05, which brings today to $0.11");
     await buy(leash, `${shop.url}/report`, `/report for $0.05, which would bring today to $0.16, over the ${dollars(DAILY_CAP_USD)} daily cap`);
@@ -409,6 +435,11 @@ async function main(): Promise<void> {
     console.log(
       `   Horizon shows ${fromAgent} of ${paid.length} payments going from the agent to the seller in ${TOKEN_CODE}; ` +
         `the seller ${agreed ? "recorded the same transactions" : `recorded ${sellerSettled.length}`}.`,
+    );
+    console.log(
+      Math.abs(sellerHolds - paidUsd) < 1e-7
+        ? `   The seller holds exactly what the ${paid.length} settled buys cost, ${dollars(paidUsd)}: the buy whose answer was lost was paid once.`
+        : `   UNEXPECTED: the seller holds ${dollars(sellerHolds)}, the settled buys cost ${dollars(paidUsd)}.`,
     );
     console.log(`\nDone in ${Math.round((Date.now() - started) / 1000)} s. Every link above is a Stellar testnet transaction or account.`);
   } finally {

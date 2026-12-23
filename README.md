@@ -14,7 +14,7 @@ Leash gives that agent four things:
 
 1. **A cap the key cannot break.** The agent wallet holds nothing. Before each payment Leash draws the exact amount from a Soroban allowance vault, and the contract enforces a per-draw maximum and a daily cap. It limits how much, not who gets paid: a thief with the key can still take up to the day's cap. [How it works](#on-chain-spend-limits-a-stolen-key-takes-at-most-the-daily-cap).
 2. **A policy checked before any money moves**: per-payment and rolling caps, host and payee lists, a kill switch, a rate limit, a lifetime budget, an approval threshold, and a solvency rule (an agent may spend only what it has earned, plus a small float). Every decision goes to an audit ledger. [Policy](#the-policy-and-the-solvency-rule).
-3. **An honest ledger when a seller misbehaves.** A paid call that "failed" is refunded to the budget only after the chain shows the money did not move. [Details](#when-a-seller-says-a-paid-call-failed).
+3. **Paid calls that go wrong.** If the paid answer is lost on the way back, Leash sends the same signed payment again and a Leash seller answers from its store; the chain settles a signed payment only once, so the agent gets what it paid for and never pays twice. A paid call that "failed" is refunded to the budget only after the chain shows the money did not move. [Details](#when-a-seller-says-a-paid-call-failed).
 4. **A look at the seller before paying.** The Observatory reads a seller's payments from the chain and says how many come from independent buyers who come back. [Observatory](#observatory).
 
 The same pieces are exposed as an [MCP server](#mcp-server), so Claude, Cursor or any MCP agent can pay under a policy and check a seller first.
@@ -47,7 +47,7 @@ Read back from Horizon after the run: the vault holds $1.89, the agent wallet $0
 Checks that need no network:
 
 ```bash
-npm test          # 131 tests: policy, solvency, vault funding, chain check, analytics, parser, facilitator
+npm test          # 157 tests: policy, solvency, vault funding, chain check, paid-answer replay, analytics, parser, facilitator
 npx tsc --noEmit  # type check
 ```
 
@@ -105,6 +105,16 @@ Lifetime spend may never exceed `seedFloatUsd + maxSpendRatio x revenue`. A sell
 **Orbit Analyst** runs on this rule. Customers pay it $0.05 per report over x402; to build a report it pays an upstream seller about $0.012 over x402 for real public data: the XLM/USDC order book and 24 h trades of the Stellar mainnet DEX, and x402 settlements on mainnet ([`src/orbit/market.ts`](src/orbit/market.ts); a source that fails answers 502, so nobody is charged). Its customers are our own scripts, so it shows how an agent lives within its earnings, not that anyone wants the report. Its `/orbit/` page shows revenue, cost, profit, margin, the wallet balance read from Horizon and the latest transactions with explorer links. If it cannot afford its inputs it answers HTTP 503 `out_of_working_capital` before quoting a price, so no customer is charged for a report it cannot build.
 
 ## When a seller says a paid call failed
+
+Leash sellers run the official `@x402/express` middleware, which settles a payment only after the route answered below 400: a route that fails cancels the settlement, so nobody pays for an error. Two cases remain, and Leash handles both.
+
+### When the paid answer is lost
+
+The seller settled, but the answer never arrived: a dropped connection, a proxy timeout. Leash uses the official x402 payment-identifier extension. A Leash seller declares it on every route, and Leash gives each payment a fresh id (`leash_` and 32 hex characters). When the seller declared the extension and a paid call throws, or answers 402 or 5xx, Leash sends the same request once more with the same signed payment. The seller keeps each settled answer for 10 minutes under its payment id ([`src/seller/replay.ts`](src/seller/replay.ts)) and sends it again without settling: the response carries the original `PAYMENT-RESPONSE` and a `leash-replayed` header. A seller that never settled the payment can settle it now. Either way it is paid once: the resend carries the same Soroban authorization, and the chain accepts an authorization's nonce only once. A request whose body is a stream is not resent. An id that comes back with a different signed payment gets a 409.
+
+`npm run demo:vault` shows it: on the second buy the seller cuts the connection right after it settles. Leash's ledger records the call as settled ("sent the same signed payment again ... and the seller replayed the paid response"), the agent gets HTTP 200, and Horizon credits the seller three times for three settled buys, $0.11 in all ([run below](#how-to-run)). The store lives in the seller's memory, so it does not survive a restart and is not shared between processes.
+
+### When the seller keeps the money and answers with an error
 
 A paid call can fail after the agent has signed its payment. The seller may settle the payment and then answer with an error, as Encore402 did to us on 22 Dec, or keep the signed payment and answer 500. If the ledger refunds every failed call, it undercounts spend, and a budget read from that ledger lets the agent go past its limit.
 
@@ -196,7 +206,7 @@ Seller side: `app.use(leashSeller({ payTo, routes, store }))`. Spend accounting:
 
 ## What is verified, and what is not
 
-Verified on Stellar testnet, with the transactions linked above: the vault funds every allowed payment and refuses draws above its caps, including a draw submitted straight to the network with the agent's own key (`npm run demo:vault`, from a fresh clone); real x402 payments through public facilitators and our own; ledger revenue equal to the seller's on-chain balance change; the Observatory's payment count and revenue equal to the ledger for the same address; the analyst's wallet equal to float plus revenue minus cost; three paid and two `INSOLVENT` calls in the solvency proof; a paid and a blocked call through the MCP server; a payment a seller settled and then answered 409 to, recorded as settled from the chain, and a payment a seller held, refunded only after its authorization expired. Unit tests cover the rest (`npm test`).
+Verified on Stellar testnet, with the transactions linked above: the vault funds every allowed payment and refuses draws above its caps, including a draw submitted straight to the network with the agent's own key (`npm run demo:vault`, from a fresh clone); real x402 payments through public facilitators and our own; ledger revenue equal to the seller's on-chain balance change; the Observatory's payment count and revenue equal to the ledger for the same address; the analyst's wallet equal to float plus revenue minus cost; three paid and two `INSOLVENT` calls in the solvency proof; a paid and a blocked call through the MCP server; a payment a seller settled and then answered 409 to, recorded as settled from the chain, and a payment a seller held, refunded only after its authorization expired; a paid answer lost after settlement, fetched again with the same signed payment and paid once (`npm run demo:vault`). Unit tests cover the rest (`npm test`).
 
 Not claimed:
 
